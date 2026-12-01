@@ -3,7 +3,7 @@
   'use strict';
   const fields = {
     affItems:['제휴 판매 수량','개'],sellerLive:['판매자 LIVE','money'],sellerVideo:['판매자 영상','money'],creatorLive:['제휴 LIVE','money'],creatorVideo:['제휴 영상','money'],productCard:['판매자 상품 카드','money'],paidVideo:['유료 협업 영상','money'],targetVideo:['타겟 협업 영상','money'],openVideo:['오픈 협업 영상','money'],gmv:['상품·숍 GMV','money'], affGmv:['어필리에이트 귀속 GMV','money'], eligibleGmv:['유효 제휴 주문 GMV','money'],
-    orders:['주문','건'], items:['판매 수량','개'], videos:['게시 영상','개'], soldVideos:['매출 발생 영상','개'], t3:['T3+ 영상','개'],
+    orders:['주문','건'], items:['판매 수량','개'], produced:['제작 완료 영상','개'], videos:['게시 영상','개'], soldVideos:['매출 발생 영상','개'], t3:['T3+ 영상','개'],
     shipped:['발송 샘플','개'], delivered:['배송 완료 샘플','개'], fulfilled:['콘텐츠 이행 샘플','개'],
     sentInvites:['초대 발송','건'],sampleRequests:['샘플 신청','건'],contacted:['연락 크리에이터','명'], invited:['초대 크리에이터','명'], requested:['샘플 신청자','명'], received:['샘플 수령인','명'], selling:['판매 크리에이터','명'],
     accepted:['수락한 초대','건'], inviteBase:['같은 발송분의 초대','건'], postedDue:['영상 게시 완료 샘플','개'], due:['게시 기한 도래 샘플','개'],

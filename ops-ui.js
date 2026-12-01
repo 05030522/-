@@ -26,8 +26,21 @@
     const rows=data().rows.filter(r=>r.product===t.product);
     const context=['gmv','videos','shipped','sentInvites','invited','impressions','clicks','affCtr','ctor'].map(k=>{const r=M.find(rows,k,x=>x.start===t.start&&x.end===t.end);return r?M.fields[k][0]+' '+display(r,k)+' ('+date(r)+' · '+r.source+')':'';}).filter(Boolean).join(' / ')||'업무의 시작 근거 참조';
     const ask=W.prompt(t,active().name,productName(t.product),flow.run,context),r=flow.result;
-    const outcome=r?'<section class="next"><h3>결과와 다음 업무</h3><b>'+esc(W.outcome(r))+'</b><p>'+esc(r.summary)+'</p>'+resultHtml(r)+'<p>실행 보드에 후속 업무를 등록했습니다.</p></section>':'';
+    const outcome=r?'<section class="next"><h3>결과와 다음 업무</h3><b>'+esc(W.outcome(r))+'</b><p>'+esc(r.summary)+'</p>'+resultHtml(r)+measuredChanges(t,r)+'<p>실행 보드에 후속 업무를 등록했습니다.</p></section>':'';
     dialog(t.title,'<p>'+esc(productName(t.product))+' · '+esc(date(t))+'</p>'+outcome+'<h3>1. 업무 프롬프트</h3><p>아래 내용을 복사해 GPT에 전달하세요. 결과의 실행 ID로 이 업무에 연결합니다.</p><textarea id="taskprompt" rows="7" readonly></textarea><div class="aux">'+btn('프롬프트 복사','copy-prompt')+'<a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener">GPT 열기</a></div>'+(r?'':'<h3>2. GPT 결과 전달</h3><p>GPT 답변 마지막의 JSON을 아래에 붙여넣고 검토하세요.</p><textarea id="taskresult" rows="6" placeholder="GPT 결과 JSON"></textarea><div class="aux">'+btn('결과 검토','review-result',id)+'</div><div id="result-preview" aria-live="polite"></div>'));$('#taskprompt').value=ask;
+  }
+  function measuredChanges(t,result){
+    const rows=data().rows.filter(x=>x.product===t.product);
+    const changes=[];
+    for(const k of ['gmv','affGmv','videos','shipped','sentInvites','invited','impressions','clicks','affImpressions','affClicks','ctor']){
+      const matches=rows.filter(x=>x.start===result.start&&x.end===result.end&&M.val(x,k)!==null);
+      for(const x of matches){const prev=M.previous(rows,x,k);if(!prev)continue;
+        const now=M.val(x,k),before=M.val(prev,k),diff=now-before,unit=M.fields[k][1];
+        const delta=unit==='%'?(diff>0?'+':'')+diff.toFixed(2)+'%p':before>0?((diff>0?'+':'')+(100*diff/before).toFixed(1)+'%'):(now?'이전 0에서 발생':'두 기간 모두 0');
+        changes.push('<tr><th>'+M.fields[k][0]+'</th><td>'+display(prev,k)+'</td><td>'+display(x,k)+'</td><td>'+esc(delta)+'</td></tr>');break;
+      }
+    }
+    return changes.length?'<details open><summary>저장된 원본으로 검산한 전기 대비 변화</summary><div class="tablebox"><table><thead><tr><th>지표</th><th>직전 동일 기간</th><th>결과 기간</th><th>증감</th></tr></thead><tbody>'+changes.join('')+'</tbody></table></div></details>':'<p class="muted">결과 기간과 비교할 동일 출처의 직전 집계가 없습니다.</p>';
   }
   function resultHtml(r){return '<p>'+esc(M.when(r.start,r.end))+' · '+esc(r.source)+'</p>'+r.measures.map(x=>'<p><b>'+esc(x.label)+'</b> '+esc(x.value)+' '+esc(x.unit)+'</p>').join('')+(r.hypothesis?'<p><b>해석</b> '+esc(r.hypothesis)+'</p>':'')+(r.missing.length?'<p><b>필요 자료</b> '+esc(r.missing.join(', '))+'</p>':'')+'<p><b>다음 행동</b> '+esc(r.next)+'</p><p><b>확인 지표</b> '+esc(r.verify)+'</p>';}
   function handleFlow(cmd,id){
@@ -39,7 +52,7 @@
     if(cmd==='trend-product-detail'){trendProduct=id;$('#dialog').close();go('products');render();$('#compare')?.scrollIntoView();}
     if(cmd==='work'){openFlow(id);render();}
     if(cmd==='copy-prompt'){const box=$('#taskprompt');box.select();navigator.clipboard?.writeText(box.value).then(()=>toast('프롬프트를 복사했습니다.')).catch(()=>toast('선택한 프롬프트를 Ctrl+C로 복사하세요.'));}
-    if(cmd==='review-result'){const flow=local.flows[id],r=W.parse($('#taskresult').value,flow.run);draftResult={id,r,input:$('#taskresult').value};$('#result-preview').innerHTML='<h3>3. 결과 확인</h3><p>'+esc(r.summary)+'</p>'+resultHtml(r)+btn('결과 저장·후속 업무 만들기','save-result',id,'primary');}
+    if(cmd==='review-result'){const flow=local.flows[id],r=W.parse($('#taskresult').value,flow.run);draftResult={id,r,input:$('#taskresult').value};$('#result-preview').innerHTML='<h3>3. 결과 확인</h3><p>'+esc(r.summary)+'</p>'+resultHtml(r)+measuredChanges(getTask(id),r)+btn('결과 저장·후속 업무 만들기','save-result',id,'primary');}
     if(cmd==='save-result'){
       if(draftResult?.id!==id||draftResult.input!==$('#taskresult').value)throw Error('변경된 결과를 다시 검토하세요.');
       const t=getTask(id),r=draftResult.r;persist(n=>{const f=n.flows[id];if(f.result||r.runId!==f.run)throw Error('이미 저장했거나 다른 업무의 결과입니다.');f.result=r;n.states[id]=r.status==='done'?'완료':'확인 필요';const follow=W.follow(t,r,f.run);n.books[brandId]=M.merge(n.books[brandId],{brand:active().name,rows:[],tasks:[follow]});});openFlow(id);render();toast('결과와 후속 업무를 저장했습니다.');
@@ -129,7 +142,7 @@
     const r=rows.filter(r=>r.product!=='@shop'&&M.val(r,'gmv')!==null&&M.is30(r)).sort(M.recent)[0]||rows.filter(r=>r.product!=='@shop'&&M.days(r.start,r.end)>1).sort(M.recent)[0]||rows.find(r=>r.product!=='@shop');return r?M.stamp(r):'';
   }
   function mini(rows,keys){return '<div class="minigrid">'+keys.map(k=>{const r=M.find(rows,k);return '<div><small>'+M.fields[k][0]+'</small><b>'+display(r,k)+'</b></div>';}).join('')+'</div>';}
-  const groups={sales:['gmv','affGmv','eligibleGmv','items','videos'],supply:['videos','soldVideos','shipped','uploadRate','sentInvites','acceptRate'],traffic:['impressions','clicks','ctr','affImpressions','affCtr','ctor']};
+  const groups={sales:['gmv','affGmv','eligibleGmv','items','videos'],supply:['produced','videos','soldVideos','shipped','uploadRate','sentInvites','acceptRate'],traffic:['impressions','clicks','ctr','affImpressions','affCtr','ctor']};
   function products(d){
     const rows=d.rows.filter(r=>r.product!=='@shop');
     const periods=M.unique(rows.slice().sort(M.recent),M.stamp);
@@ -143,7 +156,7 @@
   function filterRows(){let n=0;for(const tr of document.querySelectorAll('tr[data-search]')){tr.hidden=!tr.dataset.search.includes(query.trim().toLowerCase());if(!tr.hidden)n++;}if($('#count'))$('#count').textContent=n?'표시된 제품 '+n+'개':'조건에 맞는 제품이 없습니다.';}
   function productDetail(id){
     const d=data(),rows=d.rows.filter(r=>r.product===id),gs=goalsFor(id),ts=opportunities(d).filter(t=>t.product===id);
-    const keys=['gmv','affGmv','eligibleGmv','affItems','videos','shipped','uploadRate','sentInvites','sampleRequests','acceptRate','impressions','ctr','affImpressions','affCtr','ctor'];
+    const keys=['gmv','affGmv','eligibleGmv','affItems','produced','videos','shipped','uploadRate','sentInvites','sampleRequests','acceptRate','impressions','ctr','affImpressions','affCtr','ctor'];
     const tr=keys.map(k=>{const r=M.find(rows,k);return '<tr><th>'+M.fields[k][0]+'</th><td>'+display(r,k)+'</td><td>'+(r?source(r):'기간·출처 미확인')+'</td></tr>';}).join('');
     const rlist=rows.filter(r=>M.stamp(r)===selected);
     dialog(productName(id),btn('이 제품 증감·채널 보기','trend-product-detail',id)+'<p class="muted">제품 '+esc(id)+'</p>'+(rlist.length?'<h3>선택 기간 · '+esc(date(rlist[0]))+'</h3>'+mini(rlist,['gmv','affGmv','videos','shipped']):'')+'<div class="sectionhead"><h3>제품 목표</h3>'+btn('목표 설정','goal',id)+'</div>'+(gs.length?gs.slice(0,4).map(g=>goalItem(g,rows)).join(''):'<p class="muted">등록된 제품 목표가 없습니다.</p>')+'<h3>제품별 다음 업무</h3>'+(ts.length?taskList(ts.slice(0,2),true):'<p class="muted">등록된 후속 업무가 없습니다.</p>')+'<h3>지표별 최근 확인값</h3><div class="tablebox"><table class="details"><thead><tr><th>지표</th><th>실적</th><th>기간 · 출처</th></tr></thead><tbody>'+tr+'</tbody></table></div>'+btn('지표 입력','metric',id));
@@ -183,7 +196,7 @@
     $('#fileform').oninput=()=>{pending=null;$('#review').textContent='';};
     $('#fileform').onsubmit=async e=>{e.preventDefault();try{const p=await OpsImport.read($('#file').files[0],$('#from').value,$('#to').value,active().name);
       if(p.brand.trim().toLowerCase()!==active().name.trim().toLowerCase())throw Error('파일 브랜드 '+p.brand+'와 선택 브랜드가 다릅니다.');
-      pending=p;$('#review').innerHTML='<p>'+esc(p.brand)+' · 집계 '+p.rows.length+'행 · 목표 '+(p.goals||[]).length+'건 · 업무 '+(p.tasks||[]).length+'건</p>'+btn('이 브랜드에 반영','apply','','primary');
+      pending=p;$('#review').innerHTML='<p>'+esc(p.brand)+' · 집계 '+p.rows.length+'행 · 목표 '+(p.goals||[]).length+'건 · 업무 '+(p.tasks||[]).length+'건 · 캠페인 '+(p.campaigns||[]).length+'건</p>'+btn('이 브랜드에 반영','apply','','primary');
     }catch(err){pending=null;$('#review').textContent=err.message;}};
   }
   document.addEventListener('click',e=>{const target=e.target.closest('[data-cmd]');if(!target)return;const cmd=target.dataset.cmd,id=target.dataset.id;
@@ -201,7 +214,7 @@
       if(cmd==='backup'){const book=local.books[brandId];if(!book){toast('새 운영 자료가 없습니다. 기존 기록은 기존 기록 화면에서 백업하세요.');return;}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...book,flows:Object.fromEntries(Object.entries(local.flows||{}).filter(([k])=>JSON.parse(k)[0]===brandId)),states:Object.fromEntries(Object.entries(local.states).filter(([k])=>JSON.parse(k)[0]===brandId))},null,2)],{type:'application/json'}));a.download='shop-ops-'+active().name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
     }catch(err){toast(err.message);}
   });
-  document.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;filterRows();}});
+  document.addEventListener('input',e=>{if(e.target.id==='campaign-search'){const q=e.target.value.trim().toLowerCase();for(const tr of document.querySelectorAll('#campaigns tbody tr'))tr.hidden=!tr.cells[0].textContent.toLowerCase().includes(q);for(const d of document.querySelectorAll('#campaigns details'))d.open=!!q;}if(e.target.id==='search'){query=e.target.value;filterRows();}});
   document.addEventListener('change',e=>{const v=e.target.value;switch(e.target.id){case 'campaign-choice':campaignId=v;break;case 'trend-product':trendProduct=v;break;case 'trend-length':trendLength=Number(v);break;case 'brand':brandId=v;trendProduct='@shop';campaignId='';selected='latest';query='';selectedTaskProduct='';break;case 'period':selected=v;break;case 'taskfilter':filter=v;break;case 'taskprod':selectedTaskProduct=v;break;default:return;}render();});
   window.addEventListener('storage',e=>{if(e.key!==storageKey||!e.newValue)return;try{const fresh=JSON.parse(e.newValue);if(!fresh.books||!fresh.states)return;local=fresh;raw=e.newValue;if(!$('#dialog').open)render();}catch{toast('새 운영 자료를 읽지 못했습니다.');}});
   $('#dialog').addEventListener('close',render);
