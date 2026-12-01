@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const headers={
-    'Creator-attributed GMV':'affGmv','Creator-attributed items sold':'items','Attributed orders':'affOrders','Videos':'videos','Videos with sales':'soldVideos','Samples shipped':'shipped','Product impressions':'affImpressions','Product clicks':'affClicks'
+    'Creator-attributed GMV':'affGmv','Creator-attributed items sold':'affItems','Attributed orders':'affOrders','Videos':'videos','Videos with sales':'soldVideos','Samples shipped':'shipped','Product impressions':'affImpressions','Product clicks':'affClicks'
   };
   function csv(text){
     const out=[];let row=[],cell='',quoted=false;

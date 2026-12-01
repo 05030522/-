@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const fields = {
-    gmv:['상품·숍 GMV','money'], affGmv:['어필리에이트 귀속 GMV','money'], eligibleGmv:['유효 제휴 주문 GMV','money'],
+    affItems:['제휴 판매 수량','개'],sellerLive:['판매자 LIVE','money'],sellerVideo:['판매자 영상','money'],creatorLive:['제휴 LIVE','money'],creatorVideo:['제휴 영상','money'],productCard:['판매자 상품 카드','money'],paidVideo:['유료 협업 영상','money'],targetVideo:['타겟 협업 영상','money'],openVideo:['오픈 협업 영상','money'],gmv:['상품·숍 GMV','money'], affGmv:['어필리에이트 귀속 GMV','money'], eligibleGmv:['유효 제휴 주문 GMV','money'],
     orders:['주문','건'], items:['판매 수량','개'], videos:['게시 영상','개'], soldVideos:['매출 발생 영상','개'], t3:['T3+ 영상','개'],
     shipped:['발송 샘플','개'], delivered:['배송 완료 샘플','개'], fulfilled:['콘텐츠 이행 샘플','개'],
     sentInvites:['초대 발송','건'],sampleRequests:['샘플 신청','건'],contacted:['연락 크리에이터','명'], invited:['초대 크리에이터','명'], requested:['샘플 신청자','명'], received:['샘플 수령인','명'], selling:['판매 크리에이터','명'],
@@ -41,12 +41,14 @@
     }
     for(const g of pack.goals||[])if(!dated(g)||!Object.hasOwn(fields,g.metric)||!checkText(g.product)||!num(g.target)||g.target<=0||!checkText(g.source,700))throw Error('목표의 기간·단위·근거를 확인해 주세요.');
     for(const t of pack.tasks||[])if(!dated(t)||![t.product,t.key,t.title,t.evidence,t.next,t.verify].every(x=>checkText(x,700)))throw Error('업무 자료 형식을 확인해 주세요.');
+    if(pack.campaigns!==undefined)OpsChannels.validateCampaigns(pack.campaigns);
+    if(pack.aliases!==undefined&&(!Array.isArray(pack.aliases)||pack.aliases.some(x=>!Array.isArray(x)||x.length!==2||!x.every(s=>checkText(s)))))throw Error('제품 별칭을 확인하세요.');
     return pack;
   }
   const rowKey=r=>JSON.stringify([r.product,r.start,r.end,r.source,r.cc||'USD']);
   const goalKey=g=>JSON.stringify([g.product,g.metric,g.start,g.end,g.cc||'USD']);
   function unique(a,key){return [...new Map(a.map(x=>[key(x),x])).values()];}
-  function merge(a,b){return {format:'shop-ops/1',brand:b.brand,rows:unique([...(a?.rows||[]),...b.rows],rowKey),goals:unique([...(a?.goals||[]),...(b.goals||[])],goalKey),tasks:unique([...(a?.tasks||[]),...(b.tasks||[])],t=>[t.product,t.key,t.start,t.end].join('|'))};}
+  function merge(a,b){const aliases=unique([...(a?.aliases||[]),...(b.aliases||[])],x=>x[0]);const map=new Map(aliases);const fix=list=>list.map(r=>map.has(r.product)?{...r,product:map.get(r.product)}:r);return {format:'shop-ops/1',brand:b.brand,aliases,campaigns:unique([...(a?.campaigns||[]),...(b.campaigns||[])],x=>x.id),rows:unique(fix([...(a?.rows||[]),...b.rows]),rowKey),goals:unique(fix([...(a?.goals||[]),...(b.goals||[])]),goalKey),tasks:unique(fix([...(a?.tasks||[]),...(b.tasks||[])]),t=>[t.product,t.key,t.start,t.end].join('|'))};}
   function dailyWindows(rows){
     const groups=new Map(),out=[];
     for(const r of rows.filter(r=>r.start===r.end)){
@@ -87,10 +89,10 @@
     }
     return {rows:[...dailyWindows(rows),...rows],goals};
   }
-  function actual(rows,g){return find(rows,g.metric,r=>r.product===g.product&&r.start===g.start&&r.end<=g.end&&(fields[g.metric][1]!=='money'||(r.cc||'USD')===(g.cc||'USD')));}
+  function actual(rows,g){const candidates=g.metric==='shipped'?[...rows].sort((a,b)=>Number(/sample/i.test(b.family||b.source))-Number(/sample/i.test(a.family||a.source))):rows;return find(candidates,g.metric,r=>r.product===g.product&&r.start===g.start&&r.end<=g.end&&(fields[g.metric][1]!=='money'||(r.cc||'USD')===(g.cc||'USD')));}
   function previous(rows,r,k){
     if(!r)return null;const n=days(r.start,r.end);
-    return find(rows,k,x=>x.product===r.product&&x.start===shift(r.start,-n)&&x.end===shift(r.end,-n)&&x.cc===r.cc&&(x.family||x.source)===(r.family||r.source));
+    return find(rows,k,x=>x.product===r.product&&x.start===shift(r.start,-n)&&x.end===shift(r.end,-n)&&(x.cc||'USD')===(r.cc||'USD')&&(x.tz||'')===(r.tz||'')&&(x.family||x.source)===(r.family||r.source));
   }
   globalThis.ShopOps={fields,rates,val,find,days,shift,stamp,when,recent,fmt,title,isWeek,is30,isMonth,validate,merge,unique,rowKey,goalKey,legacy,actual,previous};
 })();
