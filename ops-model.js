@@ -19,8 +19,24 @@
   const when=(a,b)=>a===b?a:a+' ~ '+b;
   const authority=r=>r.family==='TikTok Seller Center · Product Analytics All'?3:r.family==='Affiliate Product List'?2:0;
   const recent=(a,b)=>b.end.localeCompare(a.end)||b.start.localeCompare(a.start)||authority(b)-authority(a);
-  const pacificDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const pacificFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+  const pacificDate=()=>pacificFormatter.format(new Date());
   function closed(r,today=pacificDate()){return !r.provisional&&!r.estimated&&r.end<today;}
+  function gmvScope(row){
+    if(!row)return '자료 없음';
+    if(row.product!=='@shop')return '제품 GMV';
+    const source=[row.family,row.source].filter(Boolean).join(' ');
+    const count=source.match(/제품\s*(\d+)\s*개\s*합계/);
+    if(count)return '제품 '+count[1]+'개 합계';
+    if(/Product Analytics All|product_list_|제품\s*합계/i.test(source))return '제품별 합계';
+    if(/Shop Analytics|Shop Overview|숍 전체 GMV|샵 전체 GMV/i.test(source))return '숍 전체';
+    return row.source||'출처 확인 필요';
+  }
+  function gmvForPeriod(rows,period){
+    const candidates=rows.filter(r=>r.product==='@shop'&&period(r)&&val(r,'gmv')!==null);
+    return candidates.sort((a,b)=>b.end.localeCompare(a.end)||b.start.localeCompare(a.start)||
+      Number(gmvScope(b)==='숍 전체')-Number(gmvScope(a)==='숍 전체')||recent(a,b))[0];
+  }
   function fullMonth(r){return isMonth(r)&&shift(r.end,1).endsWith('-01');}
   function val(r,k) {
     if(!r)return null;
@@ -108,5 +124,5 @@
     const before=val(prior,k),now=val(r,k),difference=Math.round((now-before)*1e8)/1e8;
     return {prior,before,difference,relative:before>0?100*difference/before:null};
   }
-  globalThis.ShopOps={change,fields,rates,closed,pacificDate,fullMonth,val,find,days,shift,stamp,when,recent,fmt,title,isWeek,is30,isMonth,validate,merge,unique,rowKey,goalKey,legacy,actual,previous};
+  globalThis.ShopOps={gmvScope,gmvForPeriod,change,fields,rates,closed,pacificDate,fullMonth,val,find,days,shift,stamp,when,recent,fmt,title,isWeek,is30,isMonth,validate,merge,unique,rowKey,goalKey,legacy,actual,previous};
 })();

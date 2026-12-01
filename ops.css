@@ -16,3 +16,24 @@
 .periodnote{font-size:.86rem;color:#354a43;margin:.75rem 0}.tiergoal .goal{margin:0;padding:0;border:0}.tiergoal progress{max-width:36rem}
 .subguide{margin-top:1rem}.subguide dt{font-weight:700;margin-top:.8rem}.subguide dd{margin:.2rem 0;color:#374c45}.subguide a{color:#126455}
 @media(max-width:650px){.performance .name{min-width:7rem;max-width:11rem}.performance td,.performance th{padding:.55rem}.tiergoal .line{flex-wrap:wrap}}
+
+.syncbar{max-width:1380px;margin:auto;padding:0 clamp(16px,4vw,64px) .55rem}
+#sync-info{display:block;width:100%;padding:0;text-align:right;color:#d4e8e1;font-size:.875rem;line-height:1.5}
+#sync-info:hover{text-decoration:underline}.queuecheck{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin:.75rem 0}.queuecheck summary{font-size:.875rem}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+.goal small{display:block}.coverage{margin:.75rem 0 0;color:#485e55;font-size:.875rem}.coverage b{color:#754618;margin-right:.4rem}
+.taskbody{min-width:0}.task h3{overflow-wrap:anywhere}.task:focus{outline:2px solid #238063;outline-offset:3px}
+.scrollhint{display:none}.product-scroll:focus-visible{outline:2px solid #167355;outline-offset:2px}
+@media(max-width:660px){
+  #sync-info{text-align:left} .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis>.hero:nth-last-child(odd){grid-column:1/-1}
+  .product-scroll .performance{border-collapse:separate;border-spacing:0}
+  .performance th:first-child,.performance td:first-child{position:sticky;left:0;z-index:1;background:white;box-shadow:2px 0 0 #dce5df}
+  .performance thead th:first-child{background:#f0f5f2}.performance .shoprow th:first-child{background:#eef6f2}
+  .performance .name{width:clamp(6rem,25vw,9rem);min-width:0;max-width:none;line-height:1.4}
+  .performance .metric-value{font-size:.94rem}
+  .scrollhint{display:block;margin-bottom:.45rem;color:#466155}
+  .seg:not(.trendchoices){display:grid;grid-template-columns:repeat(4,1fr);width:100%;gap:0}
+  .seg:not(.trendchoices) button{padding:.45rem .15rem;font-size:.84rem;white-space:nowrap}
+  .dialogtop{position:sticky;top:-1rem;background:white;z-index:2;padding:.55rem 0;border-bottom:1px solid #dce5df}
+}

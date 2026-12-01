@@ -44,6 +44,28 @@ function merge(a,b){validateDB(b);const out=JSON.parse(JSON.stringify(a));for(co
 function previous(r,rs){if(!r?.complete||r.basis!=='period')return null;const n=days(r.start,r.end);return rs.filter(x=>x.id!==r.id&&x.brandId===r.brandId&&x.module===r.module&&x.entity===r.entity&&x.tz===r.tz&&x.currency===r.currency&&x.complete&&x.basis===r.basis&&x.end<r.start&&days(x.start,x.end)===n&&days(x.end,r.start)===2&&r.basis!=='cohort').sort((a,b)=>b.end.localeCompare(a.end))[0]||null;}
 function csvParse(text){let rows=[],row=[],cell='',quoted=false;text=text.replace(/^\uFEFF/,'');for(let i=0;i<text.length;i++){let c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x!==''))rows.push(row);row=[];cell='';}else cell+=c;}if(quoted)throw Error('CSV 따옴표가 닫히지 않았습니다.');row.push(cell);if(row.some(x=>x!==''))rows.push(row);if(!rows.length)return [];let h=rows.shift();if(new Set(h).size!==h.length)throw Error('CSV에 중복 열이 있습니다.');return rows.map(r=>{if(r.length!==h.length)throw Error('CSV 열 수가 일치하지 않습니다.');return Object.fromEntries(h.map((k,i)=>[k.trim(),r[i]]));});}
 function csvValue(v){let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
-root.BG={schemas,derived,uid,days,key,latest,metric,validateRecord,validateDB,merge,previous,csvParse,csvValue,dateValid};
+function brandKey(name){return String(name||'').normalize('NFKC').trim().toLowerCase();}
+function visibleBrands(brands,db,ops){
+ const occupied=new Set([...(db.records||[]),...(db.events||[])].map(row=>row.brandId));
+ for(const [id,book] of Object.entries(ops.books||{})){
+   if(['rows','tasks','goals','campaigns','withheld','aliases'].some(key=>book[key]?.length))occupied.add(id);
+ }
+ for(const id of Object.keys(ops.requests||{}))occupied.add(id);
+ for(const key of [...Object.keys(ops.states||{}),...Object.keys(ops.flows||{})]){
+   try{occupied.add(JSON.parse(key)[0]);}catch{/* Ignore an unrecognized workflow key. */}
+ }
+ const groups=new Map();
+ for(const b of brands){
+   const key=JSON.stringify([brandKey(b.name),b.currency||'USD',b.tz||'']);
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(b);
+ }
+ return [...groups.values()].flatMap(group=>{
+   if(group.length===1)return group;
+   const used=group.filter(b=>occupied.has(b.id));
+   return used.length?used:[group.find(b=>b.name===b.name.toUpperCase())||group[0]];
+ });
+}
+root.BG={brandKey,visibleBrands,schemas,derived,uid,days,key,latest,metric,validateRecord,validateDB,merge,previous,csvParse,csvValue,dateValid};
 })(typeof window==='undefined'?globalThis:window);
 

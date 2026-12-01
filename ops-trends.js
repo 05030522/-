@@ -14,7 +14,7 @@
     const options=metrics.filter(([k])=>pair(rows,product,k,length).prior);if(!options.some(([k])=>k===choice))choice=options[0]?.[0];
     const result=choice?pair(rows,product,choice,length):{metric:'gmv'};
     const {metric,current,prior,now,before,delta,percent}=result;
-    const unit=M.fields[metric][0],cash=current?.cc||'USD';
+    const unit=metric==='gmv'&&current?M.gmvScope(current)+(product==='@shop'?' GMV':''):M.fields[metric][0],cash=current?.cc||'USD';
     const fmt=n=>M.fmt(metric,n,cash),sign=n=>n>0?'+':n<0?'−':'';
     const label=r=>r?M.when(r.start,r.end)+(r.provisional?' · 잠정':''):'';
     const max=Math.max(now||0,before||0,0);
