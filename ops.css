@@ -8,3 +8,11 @@
 .panel:empty{display:none}#campaigns summary{padding:7px 0;cursor:pointer}.job small{overflow-wrap:anywhere}
 
 .trendfilters label,.filters label,.panel>label{min-width:0}.trendfilters select,.panel>label select,.filters select{max-width:100%;width:100%;min-width:0}.topinner .shopselect{min-width:0}
+
+.performance .metric-value,.metric-change,.details .metric-value{display:block;white-space:nowrap;font-variant-numeric:tabular-nums}
+.metric-change{font-size:.8rem;font-weight:700;line-height:1.6}
+.metric-change.rise{color:#08624e}.metric-change.fall{color:#943e37}.metric-change.flat{color:#59615f}
+.performance td{vertical-align:top}.performance .shoprow{background:#eef6f2}
+.periodnote{font-size:.86rem;color:#354a43;margin:.75rem 0}.tiergoal .goal{margin:0;padding:0;border:0}.tiergoal progress{max-width:36rem}
+.subguide{margin-top:1rem}.subguide dt{font-weight:700;margin-top:.8rem}.subguide dd{margin:.2rem 0;color:#374c45}.subguide a{color:#126455}
+@media(max-width:650px){.performance .name{min-width:7rem;max-width:11rem}.performance td,.performance th{padding:.55rem}.tiergoal .line{flex-wrap:wrap}}

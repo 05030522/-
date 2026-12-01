@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const fields = {
+    subGmv:['구독 GMV','money'],subOrders:['구독 주문','건'],subNew:['신규 구독','건'],subActiveAvg:['활성 구독 (일평균)','건/일'],subRetention:['구독 유지율','%'],subAov:['구독 객단가','money'],subSubscribersAvg:['활성 구독자 (일평균)','명/일'],subShare:['구독 매출 비중','%'],subOrdersPerSubscriber:['구독자당 주문','건/명'],
     affItems:['제휴 판매 수량','개'],sellerLive:['판매자 LIVE','money'],sellerVideo:['판매자 영상','money'],creatorLive:['제휴 LIVE','money'],creatorVideo:['제휴 영상','money'],productCard:['판매자 상품 카드','money'],paidVideo:['유료 협업 영상','money'],targetVideo:['타겟 협업 영상','money'],openVideo:['오픈 협업 영상','money'],gmv:['상품·숍 GMV','money'], affGmv:['어필리에이트 귀속 GMV','money'], eligibleGmv:['유효 제휴 주문 GMV','money'],
     orders:['주문','건'], items:['판매 수량','개'], produced:['제작 완료 영상','개'], videos:['게시 영상','개'], soldVideos:['매출 발생 영상','개'], t3:['T3+ 영상','개'],
     shipped:['발송 샘플','개'], delivered:['배송 완료 샘플','개'], fulfilled:['콘텐츠 이행 샘플','개'],
@@ -29,7 +30,8 @@
   }
   function find(rows,k,filter=()=>true){return rows.filter(r=>val(r,k)!==null&&filter(r)).sort(recent)[0];}
   function usd(n,cc='USD'){return new Intl.NumberFormat('en-US',{style:'currency',currency:cc,minimumFractionDigits:cc==='KRW'?0:2,maximumFractionDigits:cc==='KRW'?0:2}).format(n);}
-  function fmt(k,n,cc='USD'){if(!num(n))return '—';const u=fields[k][1];return u==='money'?usd(n,cc):n.toLocaleString('ko-KR',{maximumFractionDigits:u==='%'?2:0})+u;}
+  const fractional=new Set(['%','건/일','명/일','건/명']);
+  function fmt(k,n,cc='USD'){if(!num(n))return '—';const u=fields[k][1];return u==='money'?usd(n,cc):n.toLocaleString('ko-KR',{maximumFractionDigits:fractional.has(u)?2:0})+u;}
   const title=(r)=>r.product==='@shop'?'숍 전체':r.name||r.product;
   const isWeek=r=>days(r.start,r.end)===7, is30=r=>days(r.start,r.end)===30;
   const isMonth=r=>r.start.endsWith('-01') && r.start.slice(0,7)===r.end.slice(0,7);
@@ -40,7 +42,7 @@
     for(const r of pack.rows){
       if(!r||!dated(r)||!checkText(r.product)||!checkText(r.source,700)||!checkText(r.name)||!(/^[A-Z]{3}$/.test(r.cc||'USD'))||!r.m||Array.isArray(r.m))throw Error('제품명, 출처, 기간 또는 통화가 누락되었습니다.');
       if(!Object.keys(r.m).length)throw Error('측정값이 없습니다.');
-      for(const [k,v] of Object.entries(r.m))if(!Object.hasOwn(fields,k)||Object.hasOwn(rates,k)||!num(v)||v<0||(fields[k][1]!=='money'&&!Number.isSafeInteger(v)))throw Error('지표와 단위를 확인해 주세요. '+k);
+      for(const [k,v] of Object.entries(r.m))if(!Object.hasOwn(fields,k)||Object.hasOwn(rates,k)||!num(v)||v<0||(fields[k][1]==='%'&&v>100)||(fields[k][1]!=='money'&&!fractional.has(fields[k][1])&&!Number.isSafeInteger(v)))throw Error('지표와 단위를 확인해 주세요. '+k);
       for(const [a,b] of [rates.uploadRate,rates.acceptRate,rates.fulfillmentRate])if(num(r.m[a])&&num(r.m[b])&&r.m[a]>r.m[b])throw Error('분자가 모집단보다 큽니다. '+fields[a][0]);
     }
     for(const g of pack.goals||[])if(!dated(g)||!Object.hasOwn(fields,g.metric)||!checkText(g.product)||!num(g.target)||g.target<=0||!checkText(g.source,700))throw Error('목표의 기간·단위·근거를 확인해 주세요.');
@@ -100,5 +102,11 @@
     if(!r)return null;const n=days(r.start,r.end);
     return find(rows,k,x=>x.product===r.product&&x.start===shift(r.start,-n)&&x.end===shift(r.end,-n)&&(x.cc||'USD')===(r.cc||'USD')&&(x.tz||'')===(r.tz||'')&&(x.family||x.source)===(r.family||r.source));
   }
-  globalThis.ShopOps={fields,rates,closed,pacificDate,fullMonth,val,find,days,shift,stamp,when,recent,fmt,title,isWeek,is30,isMonth,validate,merge,unique,rowKey,goalKey,legacy,actual,previous};
+  function change(rows,r,k){
+    const prior=previous(rows,r,k);
+    if(!prior)return null;
+    const before=val(prior,k),now=val(r,k),difference=Math.round((now-before)*1e8)/1e8;
+    return {prior,before,difference,relative:before>0?100*difference/before:null};
+  }
+  globalThis.ShopOps={change,fields,rates,closed,pacificDate,fullMonth,val,find,days,shift,stamp,when,recent,fmt,title,isWeek,is30,isMonth,validate,merge,unique,rowKey,goalKey,legacy,actual,previous};
 })();
