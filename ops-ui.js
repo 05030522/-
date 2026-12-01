@@ -62,7 +62,8 @@
   function data(){
     if(!legacyCache.has(brandId))legacyCache.set(brandId,M.legacy(db,brandId));
     const old=legacyCache.get(brandId),book=local.books[brandId]||{};
-    return {rows:[...(book.rows||[]),...old.rows],goals:M.unique([...old.goals,...(book.goals||[])],M.goalKey),tasks:book.tasks||[],campaigns:book.campaigns||[]};
+    const cutoff=M.pacificDate(),withheld=new Set(book.withheld||[]);const rows=[...(book.rows||[]),...old.rows].filter(r=>M.closed(r,cutoff)&&!withheld.has(M.rowKey(r)));
+    return {rows,goals:M.unique([...old.goals,...(book.goals||[])],M.goalKey),tasks:book.tasks||[],campaigns:book.campaigns||[]};
   }
   function persist(change){
     if(broken)throw Error('운영 자료를 읽을 수 없어 저장을 중단했습니다.');
@@ -82,7 +83,7 @@
   function dialog(name,html){$('#dialogtitle').textContent=name;$('#dialogbody').innerHTML=html;if(!$('#dialog').open)$('#dialog').showModal();}
   function source(r){return r?'<span class="source" title="'+esc(r.source)+'">'+esc(date(r))+' · '+esc(r.source)+'</span>':'';}
   function heading(name,sub,side=''){return '<div class="pagehead"><div><h1>'+name+'</h1><p>'+esc(sub)+'</p></div>'+side+'</div>';}
-  function card(label,r,k,detail=''){return '<article class="kpi"><span>'+label+'</span><strong>'+display(r,k)+'</strong><small>'+esc(small(r))+(r?.provisional?' · 잠정':'')+'</small>'+detail+'</article>';}
+  function card(label,r,k,detail=''){if(!r)return '';return '<article class="kpi"><span>'+label+'</span><strong>'+display(r,k)+'</strong><small>'+esc(small(r))+(r?.provisional?' · 잠정':'')+'</small>'+detail+'</article>';}
   function goalItem(g,rows){
     const a=M.actual(rows,g),v=M.val(a,g.metric),ratio=v===null?null:100*v/g.target;
     const status=ratio===null?'실적 대기':a.provisional?'잠정':ratio>=100?'달성':a.end===g.end?'미달':'집계 중';
@@ -120,44 +121,44 @@
     }).join('');
   }
   function overview(d){
-    const shop=d.rows.filter(r=>r.product==='@shop'),w=M.find(shop,'gmv',r=>M.isWeek(r)&&!r.provisional)||M.find(shop,'gmv',M.isWeek),prev=M.previous(shop,w,'gmv'),month=M.find(shop,'gmv',M.isMonth),r30=M.find(shop,'gmv',M.is30),vid=M.find(shop,'videos',M.isMonth);
+    const shop=d.rows.filter(r=>r.product==='@shop'),w=M.find(shop,'gmv',r=>M.isWeek(r)&&!r.provisional)||M.find(shop,'gmv',M.isWeek),prev=M.previous(shop,w,'gmv'),month=M.find(shop,'gmv',M.fullMonth),r30=M.find(shop,'gmv',M.is30),vid=M.find(shop,'videos',M.isMonth);
     const delta=prev?w.m.gmv-prev.m.gmv:null,growth=prev?.m.gmv?delta/prev.m.gmv*100:null;
-    const gs=goalsFor('@shop');const latest=gs[0]?.end.slice(0,7);const g=gs.filter(x=>x.end.startsWith(latest)).slice(0,3);
+    const gs=goalsFor('@shop').filter(g=>M.actual(d.rows,g));const latest=gs[0]?.end.slice(0,7);const g=gs.filter(x=>x.end.startsWith(latest)).slice(0,3);
     const outreach=M.find(shop,'invited',M.isWeek);
     const list=opportunities(d).filter(t=>taskStatus(t)!=='완료');
     const topperiod=defaultPeriod(d.rows),periodRows=d.rows.filter(r=>r.product!=='@shop'&&M.stamp(r)===topperiod);
     const top=groupRows(periodRows).map(x=>({id:x.id,r:M.find(x.rows,'gmv')})).filter(x=>x.r).sort((a,b)=>b.r.m.gmv-a.r.m.gmv).slice(0,5);
-    return heading('운영 요약',active().name+' · 지표별 최근 확인 기간',btn('캠페인 일정·성과','calendar'))+
-    '<div class="kpis"><article class="hero"><span>주간 숍 GMV</span><strong>'+display(w,'gmv')+'</strong><small>'+esc(date(w))+'</small>'+(delta===null?'':'<div class="delta">'+(delta>=0?'+':'−')+M.fmt('gmv',Math.abs(delta),w.cc)+(growth===null?'':' ('+(growth>=0?'+':'')+growth.toFixed(1)+'%)')+' · 전주 대비</div>')+'</article>'+card('최근 30일 숍 GMV',r30,'gmv')+card(month?.end===month?.start?.slice(0,7)+'-'+new Date(Date.UTC(Number(month?.start?.slice(0,4)),Number(month?.start?.slice(5,7)),0)).getUTCDate()?'달력월 숍 GMV':'월 누적 숍 GMV',month,'gmv')+card('월 게시 영상',vid,'videos')+'</div>'+
+    return heading('운영 요약',active().name+' · 미국 현지 마감일 기준 · 지표별 원본 기간 표시',btn('캠페인 일정·성과','calendar'))+
+    '<div class="kpis"><article class="hero"><span>주간 GMV</span><strong>'+display(w,'gmv')+'</strong><small>'+esc(date(w))+'</small>'+(delta===null?'':'<div class="delta">'+(delta>=0?'+':'−')+M.fmt('gmv',Math.abs(delta),w.cc)+(growth===null?'':' ('+(growth>=0?'+':'')+growth.toFixed(1)+'%)')+' · 전주 대비</div>')+'</article>'+card('최근 30일 GMV',r30,'gmv')+card(month?.end===month?.start?.slice(0,7)+'-'+new Date(Date.UTC(Number(month?.start?.slice(0,4)),Number(month?.start?.slice(5,7)),0)).getUTCDate()?'마감월 GMV':'월 누적 GMV',month,'gmv')+card('월 게시 영상',vid,'videos')+'</div>'+
     charts(d)+'<div class="split"><section class="panel"><div class="sectionhead"><h2>제품 매출 순위</h2>'+btn('전체 제품','products')+'</div><small>'+esc(top[0]?date(top[0].r)+' · 조회된 제품':'제품별 GMV 자료 필요')+'</small><div class="rank">'+(top.length?top.map((x,i)=>'<button class="rankrow" data-cmd="product" data-id="'+esc(x.id)+'"><span class="rankno">'+(i+1)+'</span><span class="rankname">'+esc(productName(x.id))+'<i style="width:'+Math.max(0,Math.min(100,top[0].r.m.gmv?100*x.r.m.gmv/top[0].r.m.gmv:0))+'%"></i></span><b>'+display(x.r,'gmv')+'</b></button>').join(''):'<p class="empty">제품 실적 파일을 가져오면 매출 순위를 볼 수 있습니다.</p>')+'</div></section>'+
     '<section class="panel"><div class="sectionhead"><h2>목표 진행률</h2>'+btn('목표 설정','goal','@shop')+'</div>'+(g.length?g.map(x=>goalItem(x,d.rows)).join(''):'<p class="empty">확정된 목표와 기간을 입력하세요.</p>')+'</section></div>'+
-    '<section class="panel"><div class="sectionhead"><h2>주간 초대와 수락</h2><small>'+esc(date(outreach))+'</small></div>'+mini(shop.filter(r=>outreach&&r.start===outreach.start&&r.end===outreach.end),['contacted','invited','acceptRate','requested','received','selling'])+'</section>'+
+    '<section class="panel"><div class="sectionhead"><h2>주간 크리에이터 초대</h2><small>'+esc(date(outreach))+'</small></div>'+mini(shop.filter(r=>outreach&&r.start===outreach.start&&r.end===outreach.end),['contacted','invited','acceptRate','requested','received','selling'])+'</section>'+
     '<section class="panel"><div class="sectionhead"><h2>샘플 발송과 콘텐츠 이행</h2></div>'+supplySummary(shop)+'</section>'+
     '<section class="panel"><div class="sectionhead"><h2>먼저 처리할 업무</h2>'+btn('실행 보드','actions')+'</div>'+taskList(list.slice(0,3),true)+'</section>'+
     '<details class="panel"><summary>요약 지표 출처</summary>'+[w,r30,month,vid,outreach].filter(Boolean).map(r=>'<p>'+source(r)+'</p>').join('')+'</details>';
   }
-  function supplySummary(shop){const keys=['shipped','delivered','fulfillmentRate','uploadRate'];return '<div class="minigrid">'+keys.map(k=>{const r=M.find(shop,k);return '<div><small>'+M.fields[k][0]+'</small><b>'+display(r,k)+'</b><small>'+esc(small(r))+'</small></div>';}).join('')+'</div><small>콘텐츠 이행에는 LIVE가 포함될 수 있습니다. 영상 업로드율은 게시 기한이 지난 샘플을 기준으로 계산합니다.</small>';}
+  function supplySummary(shop){const keys=['shipped','delivered','fulfillmentRate','uploadRate'];return '<div class="minigrid">'+keys.filter(k=>M.find(shop,k)).map(k=>{const r=M.find(shop,k);return '<div><small>'+M.fields[k][0]+'</small><b>'+display(r,k)+'</b><small>'+esc(small(r))+'</small></div>';}).join('')+'</div><small>콘텐츠 이행 집계에는 영상과 LIVE가 포함됩니다.</small>';}
   function groupRows(rows){const m=new Map();for(const r of rows){if(!m.has(r.product))m.set(r.product,[]);m.get(r.product).push(r);}return [...m].map(([id,rows])=>({id,rows}));}
   function defaultPeriod(rows){
     const r=rows.filter(r=>r.product!=='@shop'&&M.val(r,'gmv')!==null&&M.is30(r)).sort(M.recent)[0]||rows.filter(r=>r.product!=='@shop'&&M.days(r.start,r.end)>1).sort(M.recent)[0]||rows.find(r=>r.product!=='@shop');return r?M.stamp(r):'';
   }
-  function mini(rows,keys){return '<div class="minigrid">'+keys.map(k=>{const r=M.find(rows,k);return '<div><small>'+M.fields[k][0]+'</small><b>'+display(r,k)+'</b></div>';}).join('')+'</div>';}
+  function mini(rows,keys){return '<div class="minigrid">'+keys.filter(k=>M.find(rows,k)).map(k=>{const r=M.find(rows,k);return '<div><small>'+M.fields[k][0]+'</small><b>'+display(r,k)+'</b></div>';}).join('')+'</div>';}
   const groups={sales:['gmv','affGmv','eligibleGmv','items','videos'],supply:['produced','videos','soldVideos','shipped','uploadRate','sentInvites','acceptRate'],traffic:['impressions','clicks','ctr','affImpressions','affCtr','ctor']};
   function products(d){
     const rows=d.rows.filter(r=>r.product!=='@shop');
     const periods=M.unique(rows.slice().sort(M.recent),M.stamp);
     if(selected!=='latest'&&!periods.some(r=>M.stamp(r)===selected))selected='latest';
-    const keys=groups[group],scoped=selected==='latest'?rows:rows.filter(r=>M.stamp(r)===selected);
-    let entries=groupRows(scoped).sort((a,b)=>(M.find(b.rows,'gmv')?.m.gmv??M.find(b.rows,'affGmv')?.m.affGmv??-1)-(M.find(a.rows,'gmv')?.m.gmv??M.find(a.rows,'affGmv')?.m.affGmv??-1));
+    const scoped=selected==='latest'?rows:rows.filter(r=>M.stamp(r)===selected),keys=groups[group].filter(k=>scoped.some(r=>M.val(r,k)!==null));
+    let entries=groupRows(scoped).filter(x=>keys.some(k=>M.find(x.rows,k))).sort((a,b)=>(M.find(b.rows,'gmv')?.m.gmv??M.find(b.rows,'affGmv')?.m.affGmv??-1)-(M.find(a.rows,'gmv')?.m.gmv??M.find(a.rows,'affGmv')?.m.affGmv??-1));
     const opts='<option value="latest" '+(selected==='latest'?'selected':'')+'>지표별 최근값 · 날짜 개별 표시</option>'+periods.map(r=>'<option value="'+M.stamp(r)+'" '+(M.stamp(r)===selected?'selected':'')+'>'+esc(date(r))+' · '+M.days(r.start,r.end)+'일</option>').join('');
     const tab=(k,l)=>'<button class="'+(group===k?'picked':'')+'" data-cmd="group" data-id="'+k+'" aria-pressed="'+(group===k)+'">'+l+'</button>';
-    return heading('제품 성과','같은 기간의 제품을 비교하고, 제품명을 눌러 목표와 후속 업무를 확인하세요.')+'<section class="panel"><div class="filters"><label>조회 기간<select id="period">'+opts+'</select></label><label>제품 검색<input id="search" placeholder="제품명 또는 ID" value="'+esc(query)+'"></label></div><div class="seg">'+tab('sales','매출·영상')+tab('supply','샘플·초대')+tab('traffic','노출·클릭')+'</div><div class="tablebox"><table><thead><tr><th>제품</th>'+keys.map(k=>'<th>'+M.fields[k][0]+'</th>').join('')+'</tr></thead><tbody>'+entries.map(x=>'<tr data-search="'+esc((productName(x.id)+' '+x.id).toLowerCase())+'"><td><button class="name" data-cmd="product" data-id="'+esc(x.id)+'">'+esc(productName(x.id))+'</button></td>'+keys.map(k=>{const r=M.find(x.rows,k);return '<td title="'+esc(r?.source||'이 기간의 원본 필요')+'">'+display(r,k)+(r&&selected==='latest'?'<small class="celldate">'+esc(small(r))+'</small>':'')+'</td>';}).join('')+'</tr>').join('')+'</tbody></table></div><p class="muted" id="count"></p><small>— 표시는 해당 기간의 자료가 필요하다는 뜻입니다. 제휴 매출은 상품 GMV에 포함될 수 있습니다.</small></section>'+charts(d);
+    return heading('제품 성과','같은 기간의 제품을 비교하고, 제품명을 눌러 목표와 후속 업무를 확인하세요.')+'<section class="panel"><div class="filters"><label>조회 기간<select id="period">'+opts+'</select></label><label>제품 검색<input id="search" placeholder="제품명 또는 ID" value="'+esc(query)+'"></label></div><div class="seg">'+tab('sales','매출·영상')+tab('supply','샘플·초대')+tab('traffic','노출·클릭')+'</div><div class="tablebox"><table><thead><tr><th>제품</th>'+keys.map(k=>'<th>'+M.fields[k][0]+'</th>').join('')+'</tr></thead><tbody>'+entries.map(x=>'<tr data-search="'+esc((productName(x.id)+' '+x.id).toLowerCase())+'"><td><button class="name" data-cmd="product" data-id="'+esc(x.id)+'">'+esc(productName(x.id))+'</button></td>'+keys.map(k=>{const r=M.find(x.rows,k);return '<td title="'+esc(r?.source||'')+'">'+(r?display(r,k):'')+(r&&selected==='latest'?'<small class="celldate">'+esc(small(r))+'</small>':'')+'</td>';}).join('')+'</tr>').join('')+'</tbody></table></div><p class="muted" id="count"></p><small>마감된 원본에서 확인한 값만 표시합니다. 제휴 매출은 상품 GMV에 포함될 수 있습니다.</small></section>'+charts(d);
   }
   function filterRows(){let n=0;for(const tr of document.querySelectorAll('tr[data-search]')){tr.hidden=!tr.dataset.search.includes(query.trim().toLowerCase());if(!tr.hidden)n++;}if($('#count'))$('#count').textContent=n?'표시된 제품 '+n+'개':'조건에 맞는 제품이 없습니다.';}
   function productDetail(id){
     const d=data(),rows=d.rows.filter(r=>r.product===id),gs=goalsFor(id),ts=opportunities(d).filter(t=>t.product===id);
     const keys=['gmv','affGmv','eligibleGmv','affItems','produced','videos','shipped','uploadRate','sentInvites','sampleRequests','acceptRate','impressions','ctr','affImpressions','affCtr','ctor'];
-    const tr=keys.map(k=>{const r=M.find(rows,k);return '<tr><th>'+M.fields[k][0]+'</th><td>'+display(r,k)+'</td><td>'+(r?source(r):'기간·출처 미확인')+'</td></tr>';}).join('');
+    const tr=keys.filter(k=>M.find(rows,k)).map(k=>{const r=M.find(rows,k);return '<tr><th>'+M.fields[k][0]+'</th><td>'+display(r,k)+'</td><td>'+(r?source(r):'기간·출처 미확인')+'</td></tr>';}).join('');
     const rlist=rows.filter(r=>M.stamp(r)===selected);
     dialog(productName(id),btn('이 제품 증감·채널 보기','trend-product-detail',id)+'<p class="muted">제품 '+esc(id)+'</p>'+(rlist.length?'<h3>선택 기간 · '+esc(date(rlist[0]))+'</h3>'+mini(rlist,['gmv','affGmv','videos','shipped']):'')+'<div class="sectionhead"><h3>제품 목표</h3>'+btn('목표 설정','goal',id)+'</div>'+(gs.length?gs.slice(0,4).map(g=>goalItem(g,rows)).join(''):'<p class="muted">등록된 제품 목표가 없습니다.</p>')+'<h3>제품별 다음 업무</h3>'+(ts.length?taskList(ts.slice(0,2),true):'<p class="muted">등록된 후속 업무가 없습니다.</p>')+'<h3>지표별 최근 확인값</h3><div class="tablebox"><table class="details"><thead><tr><th>지표</th><th>실적</th><th>기간 · 출처</th></tr></thead><tbody>'+tr+'</tbody></table></div>'+btn('지표 입력','metric',id));
   }

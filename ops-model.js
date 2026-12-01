@@ -16,7 +16,11 @@
   const num=v=>typeof v==='number' && Number.isFinite(v);
   const stamp=(r)=>r.start+'|'+r.end;
   const when=(a,b)=>a===b?a:a+' ~ '+b;
-  const recent=(a,b)=>b.end.localeCompare(a.end)||b.start.localeCompare(a.start);
+  const authority=r=>r.family==='TikTok Seller Center · Product Analytics All'?3:r.family==='Affiliate Product List'?2:0;
+  const recent=(a,b)=>b.end.localeCompare(a.end)||b.start.localeCompare(a.start)||authority(b)-authority(a);
+  const pacificDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  function closed(r,today=pacificDate()){return !r.provisional&&!r.estimated&&r.end<today;}
+  function fullMonth(r){return isMonth(r)&&shift(r.end,1).endsWith('-01');}
   function val(r,k) {
     if(!r)return null;
     if(!rates[k])return num(r.m[k])?r.m[k]:null;
@@ -41,6 +45,8 @@
     }
     for(const g of pack.goals||[])if(!dated(g)||!Object.hasOwn(fields,g.metric)||!checkText(g.product)||!num(g.target)||g.target<=0||!checkText(g.source,700))throw Error('목표의 기간·단위·근거를 확인해 주세요.');
     for(const t of pack.tasks||[])if(!dated(t)||![t.product,t.key,t.title,t.evidence,t.next,t.verify].every(x=>checkText(x,700)))throw Error('업무 자료 형식을 확인해 주세요.');
+    if(pack.refresh&&pack.rows.some(r=>!closed(r)))throw Error('마감된 날짜의 확정 원본만 업데이트할 수 있습니다.');
+    if(pack.withheld!==undefined&&(!Array.isArray(pack.withheld)||pack.withheld.some(k=>!checkText(k,1200))))throw Error('마감 전 원본의 제외 목록을 확인하세요.');
     if(pack.campaigns!==undefined)OpsChannels.validateCampaigns(pack.campaigns);
     if(pack.aliases!==undefined&&(!Array.isArray(pack.aliases)||pack.aliases.some(x=>!Array.isArray(x)||x.length!==2||!x.every(s=>checkText(s)))))throw Error('제품 별칭을 확인하세요.');
     return pack;
@@ -48,7 +54,7 @@
   const rowKey=r=>JSON.stringify([r.product,r.start,r.end,r.source,r.cc||'USD']);
   const goalKey=g=>JSON.stringify([g.product,g.metric,g.start,g.end,g.cc||'USD']);
   function unique(a,key){return [...new Map(a.map(x=>[key(x),x])).values()];}
-  function merge(a,b){const aliases=unique([...(a?.aliases||[]),...(b.aliases||[])],x=>x[0]);const map=new Map(aliases);const fix=list=>list.map(r=>map.has(r.product)?{...r,product:map.get(r.product)}:r);return {format:'shop-ops/1',brand:b.brand,aliases,campaigns:unique([...(a?.campaigns||[]),...(b.campaigns||[])],x=>x.id),rows:unique(fix([...(a?.rows||[]),...b.rows]),rowKey),goals:unique(fix([...(a?.goals||[]),...(b.goals||[])]),goalKey),tasks:unique(fix([...(a?.tasks||[]),...(b.tasks||[])]),t=>[t.product,t.key,t.start,t.end].join('|'))};}
+  function merge(a,b){const aliases=unique([...(a?.aliases||[]),...(b.aliases||[])],x=>x[0]);const map=new Map(aliases);const fix=list=>list.map(r=>map.has(r.product)?{...r,product:map.get(r.product)}:r);return {format:'shop-ops/1',brand:b.brand,aliases,withheld:[...new Set([...(a?.withheld||[]),...(b.withheld||[])])],campaigns:unique([...(a?.campaigns||[]),...(b.campaigns||[])],x=>x.id),rows:unique(fix([...(a?.rows||[]),...b.rows]),rowKey),goals:unique(fix([...(a?.goals||[]),...(b.goals||[])]),goalKey),tasks:unique(fix([...(a?.tasks||[]),...(b.tasks||[])]),t=>[t.product,t.key,t.start,t.end].join('|'))};}
   function dailyWindows(rows){
     const groups=new Map(),out=[];
     for(const r of rows.filter(r=>r.start===r.end)){
@@ -94,5 +100,5 @@
     if(!r)return null;const n=days(r.start,r.end);
     return find(rows,k,x=>x.product===r.product&&x.start===shift(r.start,-n)&&x.end===shift(r.end,-n)&&(x.cc||'USD')===(r.cc||'USD')&&(x.tz||'')===(r.tz||'')&&(x.family||x.source)===(r.family||r.source));
   }
-  globalThis.ShopOps={fields,rates,val,find,days,shift,stamp,when,recent,fmt,title,isWeek,is30,isMonth,validate,merge,unique,rowKey,goalKey,legacy,actual,previous};
+  globalThis.ShopOps={fields,rates,closed,pacificDate,fullMonth,val,find,days,shift,stamp,when,recent,fmt,title,isWeek,is30,isMonth,validate,merge,unique,rowKey,goalKey,legacy,actual,previous};
 })();
