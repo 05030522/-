@@ -6,3 +6,5 @@
 @media(max-width:650px){.mix,.caldates{grid-template-columns:1fr}.ring{width:146px}.bar-line{grid-template-columns:minmax(105px,1fr) 1fr auto;gap:6px}.bar-line small{font-size:10px}.topinner{flex-wrap:wrap}.trendfilters{grid-template-columns:minmax(0,1.5fr) 1fr}.mix .tablebox{max-width:100%}.trendhead{align-items:flex-start}.trendhead span{text-align:right}}
 
 .panel:empty{display:none}#campaigns summary{padding:7px 0;cursor:pointer}.job small{overflow-wrap:anywhere}
+
+.trendfilters label,.filters label,.panel>label{min-width:0}.trendfilters select,.panel>label select,.filters select{max-width:100%;width:100%;min-width:0}.topinner .shopselect{min-width:0}
