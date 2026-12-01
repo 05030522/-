@@ -106,7 +106,7 @@
   function card(label,r,k,detail=''){if(!r)return '';return '<article class="kpi"><span>'+label+'</span><strong>'+display(r,k)+'</strong><small>'+esc(small(r))+(r?.provisional?' · 잠정':'')+'</small>'+detail+'</article>';}
   function goalItem(g,rows){
     const r=M.actual(rows,g),value=M.val(r,g.metric);
-    const target=M.fmt(g.metric,g.target,g.cc),label=esc(productName(g.product))+' · '+(g.metric==='gmv'&&r?M.gmvScope(r)+' GMV':M.fields[g.metric][0]);
+    const target=M.fmt(g.metric,g.target,g.cc),label=g.metric==='gmv'&&r&&g.product==='@shop'?esc(M.gmvScope(r))+' GMV':esc(productName(g.product))+' · '+M.fields[g.metric][0];
     const dates='<small>목표 기간 '+esc(date(g))+'</small>';
     if(value===null)return '<div class="goal"><div class="line"><b>'+label+'</b>'+badge('실적 확인 전')+'</div><strong>목표 '+target+'</strong>'+dates+'</div>';
     const ratio=100*value/g.target;
@@ -156,7 +156,9 @@
     return tasks.map(t=>{
       const st=taskStatus(t),link=linkFor(t),name=taskProduct(t.product);
       const action=t.key.startsWith('follow-')?t.title.split(' · ')[0]:t.title;
-      const title=action.startsWith(name)?action:name+' · '+action;
+      const lastWord=name.split(' ').at(-1);
+      const shortAction=lastWord!==name&&action.startsWith(lastWord+' ')?action.slice(lastWord.length+1):action;
+      const title=action.startsWith(name)?action:name+' · '+shortAction;
       return '<article class="task" data-task-key="'+esc(taskId(t))+'" tabindex="-1"><div class="taskbody"><div class="taskmeta">'+badge(st,st==='완료'?'green':'')+'<span>'+esc(small(t))+'</span></div><h3 title="'+esc(productName(t.product))+'">'+esc(title)+'</h3><p>'+esc(t.evidence)+'</p>'+(short?'':'<div class="next"><b>할 일</b> '+esc(t.next)+'<br><b>확인 지표</b> '+esc(t.verify)+'</div><details><summary>판단 근거</summary><p>'+esc(date(t))+' · '+esc(t.source||'운영 기록')+'</p></details>')+'</div><div class="tasktools">'+(short?btn('업무 보기','show-task',taskId(t)):'<a class="button" href="'+link[1]+'" target="_blank" rel="noopener noreferrer">'+link[0]+' 열기</a>'+btn(st==='대기'?'시작':local.flows?.[taskId(t)]?.result?'결과 보기':'프롬프트·결과','work',taskId(t),'primary'))+'</div></article>';
     }).join('');
   }
@@ -282,12 +284,23 @@
     next.books[brandId]=M.merge(next.books[brandId],pack);for(const [key,value] of Object.entries(pack.states||{})){let parts;try{parts=JSON.parse(key);}catch{continue;}if(Array.isArray(parts)&&parts.length===5&&['대기','진행 중','확인 필요','완료'].includes(value)){parts[0]=brandId;next.states[JSON.stringify(parts)]=value;}}});}
   function dataPanel(){
     pending=null;
-    dialog('자료 관리','<p>운영 실적은 이 브라우저에 저장됩니다. 현재 브랜드는 <b>'+esc(active().name)+'</b>입니다.</p><form id="fileform"><label>원본 파일<input id="file" type="file" accept=".xlsx,.csv,.json"></label><small>미국 Affiliate Center의 영문 Transaction Analysis · Product List, Sample Analysis · Product List 또는 운영 자료 JSON</small><div class="filters"><label>원본 시작일<input id="from" type="date"></label><label>원본 종료일<input id="to" type="date"></label></div><button class="button primary">파일 검토</button></form><div id="review" role="status"></div><div class="aux">'+btn('숍 지표 입력','metric','@shop')+btn('운영 자료 백업','backup')+'<a class="button" href="records.html?brand='+encodeURIComponent(brandId)+'&amp;edit=brand#history">브랜드·목표 ROI 설정</a><a class="button" href="records.html?brand='+encodeURIComponent(brandId)+'#history">기존 기록·입력 양식</a></div><details><summary>지표 계산 기준</summary><p>상품 CTR(요청 표기 CRT)은 상품 클릭 ÷ 상품 노출입니다. 제휴 CTR은 제휴 상품 링크 노출과 클릭을 사용합니다. 초대 수락률은 같은 초대 발송분의 수락 건수 ÷ 발송 건수입니다. 영상 업로드율은 게시 기한이 지난 수령 샘플 중 영상 게시를 완료한 비율입니다. LIVE를 포함한 이행률을 따로 표시합니다.</p></details>');
+    function preview(pack){
+      M.validate(pack);
+      if(BG.brandKey(pack.brand)!==BG.brandKey(active().name))throw Error('파일 브랜드 '+pack.brand+'와 선택 브랜드가 다릅니다.');
+      if(pack.refresh)W.finish(local.requests?.[brandId],pack);
+      pending=pack;
+      $('#review').innerHTML='<p>'+esc(pack.brand)+' · 집계 '+pack.rows.length+'행 · 목표 '+(pack.goals||[]).length+'건 · 업무 '+(pack.tasks||[]).length+'건 · 캠페인 '+(pack.campaigns||[]).length+'건</p>'+btn('이 브랜드에 반영','apply','','primary');
+    }
+    dialog('자료 관리','<p>운영 실적은 이 브라우저에 저장됩니다. 현재 브랜드는 <b>'+esc(active().name)+'</b>입니다.</p><form id="fileform"><label>원본 파일<input id="file" type="file" accept=".xlsx,.csv,.json"></label><small>미국 Affiliate Center의 영문 Transaction Analysis · Product List, Sample Analysis · Product List 또는 운영 자료 JSON</small><div class="filters"><label>원본 시작일<input id="from" type="date"></label><label>원본 종료일<input id="to" type="date"></label></div><button class="button primary">파일 검토</button></form><details><summary>운영 자료 JSON 붙여넣기</summary><form id="pasteform"><label>운영 자료 JSON<textarea name="pack" required rows="5"></textarea></label><button class="button">붙여넣은 자료 검토</button></form></details><div id="review" role="status"></div><div class="aux">'+btn('숍 지표 입력','metric','@shop')+btn('운영 자료 백업','backup')+'<a class="button" href="records.html?brand='+encodeURIComponent(brandId)+'&amp;edit=brand#history">브랜드·목표 ROI 설정</a><a class="button" href="records.html?brand='+encodeURIComponent(brandId)+'#history">기존 기록·입력 양식</a></div><details><summary>지표 계산 기준</summary><p>상품 CTR(요청 표기 CRT)은 상품 클릭 ÷ 상품 노출입니다. 제휴 CTR은 제휴 상품 링크 노출과 클릭을 사용합니다. 초대 수락률은 같은 초대 발송분의 수락 건수 ÷ 발송 건수입니다. 영상 업로드율은 게시 기한이 지난 수령 샘플 중 영상 게시를 완료한 비율입니다. LIVE를 포함한 이행률을 따로 표시합니다.</p></details>');
     $('#file').onchange=()=>{pending=null;$('#review').textContent='';const m=$('#file').files[0]?.name.match(/(20\d{2})(\d{2})(\d{2})[-_](20\d{2})(\d{2})(\d{2})/);if(m){$('#from').value=m.slice(1,4).join('-');$('#to').value=m.slice(4).join('-');}};
-    $('#fileform').oninput=()=>{pending=null;$('#review').textContent='';};
+    const clearPreview=()=>{pending=null;$('#review').textContent='';};
+    $('#fileform').oninput=clearPreview;
+    $('#pasteform').oninput=clearPreview;
+    $('#pasteform').onsubmit=e=>{e.preventDefault();clearPreview();try{
+      preview(JSON.parse(new FormData(e.target).get('pack')));
+    }catch(err){$('#review').textContent=err instanceof SyntaxError?'JSON 형식을 확인해 주세요.':err.message;}};
     $('#fileform').onsubmit=async e=>{e.preventDefault();try{const p=await OpsImport.read($('#file').files[0],$('#from').value,$('#to').value,active().name);
-      if(p.brand.trim().toLowerCase()!==active().name.trim().toLowerCase())throw Error('파일 브랜드 '+p.brand+'와 선택 브랜드가 다릅니다.');
-      pending=p;$('#review').innerHTML='<p>'+esc(p.brand)+' · 집계 '+p.rows.length+'행 · 목표 '+(p.goals||[]).length+'건 · 업무 '+(p.tasks||[]).length+'건 · 캠페인 '+(p.campaigns||[]).length+'건</p>'+btn('이 브랜드에 반영','apply','','primary');
+      preview(p);
     }catch(err){pending=null;$('#review').textContent=err.message;}};
   }
   document.addEventListener('click',e=>{const target=e.target.closest('[data-cmd]');if(!target)return;const cmd=target.dataset.cmd,id=target.dataset.id;
@@ -307,7 +320,9 @@
   });
   document.addEventListener('input',e=>{if(e.target.id==='campaign-search'){const q=e.target.value.trim().toLowerCase();for(const tr of document.querySelectorAll('#campaigns tbody tr'))tr.hidden=!tr.cells[0].textContent.toLowerCase().includes(q);for(const d of document.querySelectorAll('#campaigns details'))d.open=!!q;}if(e.target.id==='search'){query=e.target.value;filterRows();}});
   document.addEventListener('change',e=>{const v=e.target.value;switch(e.target.id){case 'campaign-choice':campaignId=v;break;case 'trend-product':trendProduct=v;break;case 'trend-length':trendLength=Number(v);break;case 'brand':brandId=v;trendProduct='@shop';campaignId='';selected='week';query='';selectedTaskProduct='';break;case 'period':selected=v;break;case 'taskfilter':filter=v;break;case 'taskprod':selectedTaskProduct=v;break;default:return;}render();});
-  window.addEventListener('focus',()=>{if(!$('#dialog').open)updateInfo(data());});
+  function updateFreshness(){if(!document.hidden&&!$('#dialog').open)updateInfo(data());}
+  window.addEventListener('focus',updateFreshness);
+  window.setInterval(updateFreshness,60000);
   window.addEventListener('storage',e=>{if(e.key!==storageKey||!e.newValue)return;try{const fresh=JSON.parse(e.newValue);if(!fresh.books||!fresh.states)return;local=fresh;raw=e.newValue;if(!$('#dialog').open)render();}catch{toast('새 운영 자료를 읽지 못했습니다.');}});
   $('#dialog').addEventListener('close',()=>{if(!$('#dialog').open)render();});
   window.addEventListener('hashchange',render);render();

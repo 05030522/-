@@ -2,20 +2,22 @@
   'use strict';
   const M=ShopOps,keys=['sellerLive','sellerVideo','creatorLive','creatorVideo','productCard'],colors=['#326eae','#74b7de','#3b8572','#edac52','#9476af','#aab2b4'];
   const names=['판매자 LIVE','판매자 영상','제휴 LIVE','제휴 영상','판매자 상품 카드','기타·미배분'];
+  const channelKeys=r=>Number.isFinite(r?.m.allProductCard)?[...keys.slice(0,4),'allProductCard']:keys;
   function mix(r){
-    if(!r||!keys.every(k=>Number.isFinite(r.m[k]))||!(r.m.gmv>0))return null;
-    const values=keys.map(k=>r.m[k]),rest=Math.round(100*(r.m.gmv-values.reduce((a,b)=>a+b,0)))/100;
+    if(!r||!channelKeys(r).every(k=>Number.isFinite(r.m[k]))||!(r.m.gmv>0))return null;
+    const values=channelKeys(r).map(k=>r.m[k]),rest=Math.round(100*(r.m.gmv-values.reduce((a,b)=>a+b,0)))/100;
     if(rest<-.05)return null;
     return [...values,Math.max(0,rest)].map(v=>({value:v,share:100*v/r.m.gmv}));
   }
   function channelHtml(rows,id,len,esc){
-    const choices=rows.filter(r=>r.product===id&&M.days(r.start,r.end)===len&&keys.every(k=>Number.isFinite(r.m[k]))).sort(M.recent);
-    const r=choices[0],p=M.previous(choices,r,'gmv'),s=mix(r),before=mix(p);
+    const choices=rows.filter(r=>r.product===id&&M.days(r.start,r.end)===len&&channelKeys(r).every(k=>Number.isFinite(r.m[k]))).sort(M.recent);
+    const r=choices.find(row=>mix(row)),p=M.previous(choices.filter(row=>channelKeys(row).at(-1)===channelKeys(r).at(-1)),r,'gmv'),s=mix(r),before=mix(p);
     let out='<div class="sectionhead"><h2>판매 채널별 GMV 비중</h2></div>';
     if(!s)return '';
+    const labels=Number.isFinite(r.m.allProductCard)?[...names.slice(0,4),'전체 상품 카드','기타·미배분']:names;
     let pos=0;const stops=s.map((x,i)=>{const last=pos;pos+=x.share;return colors[i]+' '+last+'% '+pos+'%';});
     const money=v=>M.fmt('gmv',v,r.cc),tag=x=>M.when(x.start,x.end)+(x.provisional?' · 잠정':'');
-    out+='<p class="muted">'+esc(tag(r))+' · '+esc(r.name)+(p?' / 직전 '+esc(tag(p)):' / 직전 기간 자료 필요')+'</p><div class="mix"><div class="ring" role="img" aria-label="판매 채널 비중. 오른쪽 표에서 각 수치를 확인하세요." style="background:conic-gradient('+stops.join(',')+')"><div><small>귀속 기준 GMV</small><b>'+money(r.m.gmv)+'</b></div></div><div class="tablebox"><table><thead><tr><th>판매 채널</th><th>매출</th><th>현재</th><th>직전</th><th>변화</th></tr></thead><tbody>'+s.map((x,i)=>{const d=before?x.share-before[i].share:null;return '<tr><th><i class="swatch" style="background:'+colors[i]+'"></i>'+names[i]+'</th><td>'+money(x.value)+'</td><td>'+x.share.toFixed(1)+'%</td><td>'+(before?before[i].share.toFixed(1)+'%':'—')+'</td><td>'+(d===null?'—':(d>0?'+':'')+d.toFixed(1)+'%p')+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+    out+='<p class="muted">'+esc(tag(r))+' · '+esc(r.product==='@shop'?M.gmvScope(r):r.name)+(p?' / 직전 '+esc(tag(p)):' / 직전 기간 자료 필요')+'</p><div class="mix"><div class="ring" role="img" aria-label="판매 채널 비중. 오른쪽 표에서 각 수치를 확인하세요." style="background:conic-gradient('+stops.join(',')+')"><div><small>귀속 기준 GMV</small><b>'+money(r.m.gmv)+'</b></div></div><div class="tablebox"><table><thead><tr><th>판매 채널</th><th>매출</th><th>현재</th><th>직전</th><th>변화</th></tr></thead><tbody>'+s.map((x,i)=>{const d=before?x.share-before[i].share:null;return '<tr><th><i class="swatch" style="background:'+colors[i]+'"></i>'+labels[i]+'</th><td>'+money(x.value)+'</td><td>'+x.share.toFixed(1)+'%</td><td>'+(before?before[i].share.toFixed(1)+'%':'—')+'</td><td>'+(d===null?'—':(d>0?'+':'')+d.toFixed(1)+'%p')+'</td></tr>';}).join('')+'</tbody></table></div></div>';
     const child=['paidVideo','targetVideo','openVideo'];const classified=r.videoSplitExclusive===true&&child.every(k=>Number.isFinite(r.m[k]))&&Math.abs(child.reduce((v,k)=>v+r.m[k],0)-r.m.creatorVideo)<.02;
     return out+'<details><summary>제휴 영상의 유료·타겟·오픈 구분과 출처</summary><p>'+esc(r.source)+'</p><p>'+(classified?child.map(k=>M.fields[k][0]+' '+money(r.m[k])).join(' · '):'광고 집행과 타겟·오픈 초대는 겹칠 수 있습니다. 영상 또는 주문별로 중복을 해소한 귀속 자료가 필요합니다.')+'</p></details>';
   }
