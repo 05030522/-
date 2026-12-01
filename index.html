@@ -1,40 +1,17 @@
 <!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="틱톡샵 운영 현황·다음 액션·30일 예측을 한눈에 보는 개인용 대시보드">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Brand Growth — 브랜드 성장 대시보드</title>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="forecast.css">
-  <script src="core.js?v=20261021-agency" defer></script><script src="automation-schema.js?v=20261021-agency" defer></script><script src="campaign-schema.js?v=20261021-agency" defer></script><script src="traffic-schema.js?v=20261021-agency" defer></script><script src="peak-schema.js?v=20261021-agency" defer></script><script src="content-schema.js?v=20261021-content" defer></script><script src="retail-schema.js?v=20261021-stock" defer></script><script src="creator-goals.js?v=20261103-gap" defer></script><script src="delivery.js?v=20261021-delivery-review" defer></script><script src="delivery-review.js?v=20261021-delivery-review" defer></script><script src="storage-codec.js?v=20261103-lossless" defer></script><script src="ad-estimate-core.js?v=20261021-agency" defer></script><script src="ad-estimate-ui.js?v=20261021-agency" defer></script><script src="bfcm-forecast-schema.js?v=20261026" defer></script><script src="app.js?v=20261026-opt" defer></script><script src="forecast-core.js?v=20261021-agency" defer></script><script src="forecast-auto.js?v=20261021-agency" defer></script><script src="forecast-models.js?v=20261021-agency" defer></script><script src="forecast-validation.js?v=20261027-guard" defer></script><script src="evidence-status.js?v=20261021-agency" defer></script><script src="forecast-ui.js?v=20261021-agency" defer></script><script src="automation-ui.js?v=20261021-agency" defer></script><script src="pending-ui.js?v=20261021-agency" defer></script>
-<script src="campaign-core.js?v=20261021-agency" defer></script><script src="campaign-ui.js?v=20261021-agency" defer></script><script src="seasonal-ui.js?v=20261021-agency" defer></script>
-<script src="evidence-ui.js?v=20261021-agency" defer></script>
-<script src="backtest-ui.js?v=20261021-agency" defer></script>
-<script src="data-health-ui.js?v=20261021-agency" defer></script>
-<link rel="stylesheet" href="diagnostic.css?v=20261021-agency">
-<script src="diagnostic-core.js?v=20261021-agency" defer></script><script src="diagnostic-ui.js?v=20261021-agency" defer></script>
-<link rel="stylesheet" href="campaign.css?v=20261021-agency"><link rel="stylesheet" href="manager.css?v=20261021-agency">
-<script src="planning-core.js?v=20261021-agency" defer></script><script src="planning-ui.js?v=20261021-agency" defer></script>
-<script src="turning-core.js?v=20261021-agency" defer></script><script src="turning-roi.js?v=20261026-evidence" defer></script><script src="turning-ui.js?v=20261026-evidence" defer></script>
-<script src="outlook-core.js?v=20261021-agency" defer></script><script src="bfcm-forecast.js?v=20261026" defer></script><script src="outlook-ui.js?v=20261026-bfcm" defer></script><link rel="stylesheet" href="peak.css?v=20261021-agency"><script src="data-spec.js?v=20261021-agency" defer></script><script src="peak-core.js?v=20261021-stock" defer></script><script src="demo-data.js?v=20261021-agency" defer></script><script src="peak-ui.js?v=20261026-bfcm" defer></script><script src="strategy-core.js?v=20261021-agency" defer></script><script src="strategy-ui.js?v=20261021-agency" defer></script><link rel="stylesheet" href="operations.css?v=20261026-opt"><script src="operating-assessment.js?v=20261031-window" defer></script><script src="operating-assessment-ui.js?v=20261027-inference" defer></script><script src="operations-core.js?v=20261102-dates" defer></script><script src="operations-ui.js?v=20261103-freshness" defer></script><script src="manager-sources.js?v=20261021-agency" defer></script><script src="manager-ui.js?v=20261026-opt" defer></script>
-<script src="traffic-ui.js?v=20261021-stock" defer></script>
-<link rel="stylesheet" href="seeding-funnel.css?v=20261021-agency"><script src="seeding-funnel.js?v=20261021-agency" defer></script><script src="sample-cohorts.js?v=20261021-agency" defer></script><script src="retail-ui.js?v=20261026-opt" defer></script><script src="content-ui.js?v=20261103-scope" defer></script><link rel="stylesheet" href="creator-goals.css?v=20261026-deadlines"><script src="creator-goals-ui.js?v=20261103-scope" defer></script><script src="bfcm-forecast-ui.js?v=20261026-opt" defer></script><script src="product-video-plan.js?v=20261102-verified" defer></script></head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#123a36"><title>Brand Growth · 틱톡샵 운영</title>
+<link rel="icon" href="favicon.svg"><link rel="stylesheet" href="ops.css?v=1201c">
+<script defer src="core.js"></script><script defer src="storage-codec.js"></script><script defer src="ops-model.js?v=1201c"></script><script defer src="ops-import.js?v=1201c"></script><script defer src="ops-ui.js?v=1201c"></script>
+</head>
 <body>
 <a class="skip" href="#main">본문으로 이동</a>
-<aside class="sidebar">
- <a class="wordmark" href="#overview"><span class="logo">b<span>↗</span></span><span>brand growth<small>SHOP OPERATIONS</small></span></a>
- <div class="brand-block"><label for="brand-select">WORKSPACE</label><select id="brand-select" aria-label="브랜드 선택"></select><button id="add-brand" class="text-button">＋ 새 브랜드</button><button type="button" class="text-button" data-action="brand-edit">⚙ 브랜드·목표 ROI 설정</button></div>
- <nav id="nav" aria-label="주 메뉴"></nav>
- <div class="sidebar-bottom"><span class="storage-dot"></span> 이 브라우저에 저장<small>기록은 외부 서버로 전송되지 않습니다.</small><button class="text-button" id="backup-side">↗ 전체 기록 백업</button></div>
-</aside>
-<div class="workspace">
- <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong id="brand-label"></strong></div><div class="top-actions"><span id="save-state" role="status">저장 준비</span><button class="button" id="import-button">표준 파일 가져오기</button><button class="button primary" id="new-record">＋ 지표 입력</button></div></header>
- <main id="main" tabindex="-1"></main>
- <footer>Brand Growth <span>실적 · 실행 · 예측</span></footer>
-</div>
-<dialog id="modal"><div id="modal-content"></div></dialog>
-<input id="file-input" type="file" accept=".json,.csv,application/json,text/csv" hidden>
-<div id="toast" role="status" aria-live="polite"></div>
-<noscript>이 대시보드를 사용하려면 JavaScript를 활성화하세요.</noscript>
-<script src="operating-review.js?v=20261026-opt" defer></script>
-<script src="latest-day.js?v=20261028" defer></script><script src="supply-review.js?v=20261029-exposure" defer></script></body></html>
+<header class="top"><div class="topinner"><a class="brand" href="#overview" aria-label="Brand Growth 운영 요약"><span class="mark" aria-hidden="true">b<span>g</span></span>Brand Growth</a><div class="tools"><label class="shopselect"><span>브랜드</span><select id="brand" aria-label="브랜드"></select></label><button data-cmd="data" class="button">자료 관리</button></div></div></header>
+<nav class="nav" aria-label="주 메뉴"><div><a href="#overview">운영 요약</a><a href="#products">제품 성과</a><a href="#actions">실행 보드</a></div></nav>
+<main id="main" tabindex="-1"></main><div id="status" role="status" aria-live="polite"></div>
+<dialog id="dialog"><div class="dialogtop"><h2 id="dialogtitle"></h2><button data-cmd="close" aria-label="닫기">닫기</button></div><div id="dialogbody"></div></dialog>
+<noscript>운영 자료를 표시하려면 JavaScript를 켜 주세요.</noscript>
+</body></html>
