@@ -15,6 +15,15 @@ const OpsOutreach=(()=>{
     for(let left=total-out.reduce((a,b)=>a+b,0),i=0;i<left;i++)out[rank[i][0]]++;
     return out;
   }
+  function observed(text){
+    if(!String(text||'').trim())return null;
+    const values=String(text).trim().split(/\r?\n/).map(l=>l.trim().split(/\s*,\s*/));
+    if(values.length>1000||values.some(a=>a.length!==3||a.some(x=>shift(x,0)!==x)))throw Error('실측 날짜는 한 줄에 초대일,발송일,첫 영상 게시일을 YYYY-MM-DD로 넣으세요.');
+    const ms=86400000, d=(a,b)=>(Date.parse(b)-Date.parse(a))/ms, pre=values.map(([a,b])=>d(a,b)), post=values.map(([,a,b])=>d(a,b));
+    if([...pre,...post].some(x=>x<0))throw Error('초대→샘플 발송→첫 영상 게시 날짜 순서를 확인하세요.');
+    const avg=a=>a.reduce((n,x)=>n+x,0)/a.length;
+    return {n:values.length,pre:avg(pre),post:avg(post)};
+  }
   function plan(p){
     const total=Math.floor(num(p.total)),top=Math.floor(num(p.top)),base=Math.floor(num(p.base)),baseTop=Math.floor(num(p.baseTop));
     const days=Math.floor(num(p.days)),weeks=num(p.weeks);if(!weeks||days<1||days>7||top>total||baseTop>base||baseTop>top||base-baseTop>total-top)throw Error('영상 목표·기존 예상·주 수·발송 일수를 확인하세요.');
@@ -27,9 +36,12 @@ const OpsOutreach=(()=>{
       const capacity=o.pool===''||o.pool==null?null:Math.floor(num(o.pool));
       const limited=invites==null||capacity==null?null:Math.min(invites,capacity);
       const dayField=x=>x!==''&&x!=null&&Number.isFinite(+x)&&+x>=0;
-      const known=[o.pre,o.post].every(dayField);
-      const first=known?shift(p.publish,-Math.ceil(num(o.pre)+num(o.post))-days+1):'';
-      return {name:r.name,tier,v,rate,invites,capacity,limited,daily:invites==null?null:Math.ceil(invites/days),safeDaily:limited==null?null:Math.ceil(limited/days),expected:limited==null?null:Math.floor((rate||0)*limited),sample:limited==null||!sent||o.requests===''||o.requests==null?null:Math.ceil(limited*req/sent),first,known,source:o.source||'',proxy:!!o.proxy};
+      const hist=observed(o.pairs), pre=hist?.pre??o.pre, post=hist?.post??o.post;
+      const known=[pre,post].every(dayField);
+      const pilot=o.pilot===''||o.pilot==null?null:Math.floor(num(o.pilot));
+      const pilotWeek=pilot==null?null:Math.min(pilot*days,capacity??Infinity);
+      const first=known?shift(p.publish,-Math.ceil(num(pre)+num(post))-days+1):'';
+      return {name:r.name,tier,v,rate,invites,capacity,limited,daily:invites==null?null:Math.ceil(invites/days),safeDaily:limited==null?null:Math.ceil(limited/days),expected:limited==null?null:Math.floor((rate||0)*limited),sample:limited==null||!sent||o.requests===''||o.requests==null?null:Math.ceil(limited*req/sent),first,known,pre,post,n:hist?.n,pilot,pilotWeek,pilotVideos:pilotWeek==null||rate==null?null:Math.floor(pilotWeek*rate),source:o.source||'',proxy:!!o.proxy};
     }));
     return {need,out,days};
   }
@@ -41,16 +53,16 @@ const OpsOutreach=(()=>{
     if(!root)return;
     let p=read(id);
     const fields=['total','top','base','baseTop','weeks','days','publish'];
-    const cohorts=['sent','requests','videos','pool','pre','post','proxy','source'];
+    const cohorts=['sent','requests','videos','pool','pre','post','pilot','pairs','proxy','source'];
     const label=(s,input)=>'<label>'+s+input+'</label>';
     function draw(){
       const goalText=goals.filter(g=>g.product==='@shop'&&['videos','t3'].includes(g.metric)).slice().sort((a,b)=>b.end.localeCompare(a.end)).slice(0,4).map(g=>esc((g.metric==='t3'?'T3+ ':'전체 ')+g.target+'편 · '+g.start+'~'+g.end)).join(' / ');
       const actuals=rows.filter(r=>r.product==='@shop'&&(r.m?.videos!=null||r.m?.t3!=null)).slice().sort((a,b)=>b.end.localeCompare(a.end)).slice(0,4).map(r=>esc(r.start+'~'+r.end+' · '+(r.m.videos!=null?'영상 '+r.m.videos+'편 ':'')+(r.m.t3!=null?'T3+ '+r.m.t3+'편':'')+' · '+r.source)).join('<br>');
       root.innerHTML='<div class="sectionhead"><h2>CRUVA 타겟 인비 계획</h2></div><p class="muted">제품·티어별 영상 목표를 주간·일간 초대로 역산합니다. 계산만 하며 CRUVA에 캠페인을 만들거나 발송하지 않습니다.</p>'+
-      (goalText?'<p><b>저장된 목표 참고:</b> '+goalText+'</p>':'')+(actuals?'<details><summary>대시보드 영상 실적 참고</summary><p>'+actuals+'</p></details>':'')+
+      (p.note?'<p class="next">'+esc(p.note)+'</p>':'')+(goalText?'<p><b>저장된 목표 참고:</b> '+goalText+'</p>':'')+(actuals?'<details><summary>대시보드 영상 실적 참고</summary><p>'+actuals+'</p></details>':'')+
       '<form data-plan><div class="filters">'+label('기간 전체 영상 목표',N('total',p.total))+label('그중 T3 이상 목표',N('top',p.top))+label('기발송·오픈 협업 등 예상 영상',N('base',p.base))+label('그중 T3 이상 예상',N('baseTop',p.baseTop))+label('배분할 주 수',N('weeks',p.weeks,'step="0.1"'))+label('주 발송 일수',N('days',p.days,'max="7"'))+label('영상 게시 목표일 (미국 PT)','<input name="publish" type="date" value="'+esc(p.publish)+'">')+'</div>'+
       '<p class="muted">기존·오픈·유가 예상 영상은 신규 타겟 인비에서 뺍니다. 제품별 비중은 두 티어에서 각각 정규화됩니다. 같은 발송분의 실제 초대와 충분히 지난 영상 수를 입력하세요.</p>'+
-      p.rows.map((r,i)=>'<details open class="panel"><summary>'+esc(r.name||'신규 제품')+'</summary><div class="filters">'+label('제품',F(i+'name',r.name))+label('T3 이상 목표 비중',N(i+'wHigh',r.wHigh))+label('T3 미만 목표 비중',N(i+'wLow',r.wLow))+'</div>'+tiers.map((t,j)=>{const k=j?'low':'high',o=r[k]||{},prefix=i+k;return '<b>'+t+'</b><div class="filters">'+label('과거 발송',N(prefix+'sent',o.sent))+label('과거 샘플 신청',N(prefix+'requests',o.requests))+label('과거 게시 영상',N(prefix+'videos',o.videos))+label('중복 제외 발송 가능 인원',N(prefix+'pool',o.pool))+label('초대→샘플 발송 평균 일',N(prefix+'pre',o.pre,'step="0.1"'))+label('샘플 발송→영상 게시 평균 일',N(prefix+'post',o.post,'step="0.1"'))+label('출처·기간',F(prefix+'source',o.source))+label('대체 표본 / 미성숙 / 중복 미검증','<input name="'+prefix+'proxy" type="checkbox" '+(o.proxy?'checked':'')+'>')+'</div>';}).join('')+'<button type="button" class="button" data-plan-remove="'+i+'">제품 제거</button></details>').join('')+
+      p.rows.map((r,i)=>'<details open class="panel"><summary>'+esc(r.name||'신규 제품')+'</summary><div class="filters">'+label('제품',F(i+'name',r.name))+label('T3 이상 목표 비중',N(i+'wHigh',r.wHigh))+label('T3 미만 목표 비중',N(i+'wLow',r.wLow))+'</div>'+tiers.map((t,j)=>{const k=j?'low':'high',o=r[k]||{},prefix=i+k;return '<b>'+t+'</b><div class="filters">'+label('과거 발송',N(prefix+'sent',o.sent))+label('과거 샘플 신청',N(prefix+'requests',o.requests))+label('과거 게시 영상',N(prefix+'videos',o.videos))+label('중복 제외 발송 가능 인원',N(prefix+'pool',o.pool))+label('초대→샘플 발송 평균 일',N(prefix+'pre',o.pre,'step="0.1"'))+label('샘플 발송→영상 게시 평균 일',N(prefix+'post',o.post,'step="0.1"'))+label('테스트 초대 한도/일',N(prefix+'pilot',o.pilot))+label('실측 날짜 3개씩: 초대일,발송일,첫 게시일','<textarea name="'+prefix+'pairs" rows="2" placeholder="YYYY-MM-DD,YYYY-MM-DD,YYYY-MM-DD">'+esc(o.pairs)+'</textarea>')+label('출처·기간',F(prefix+'source',o.source))+label('대체 표본 / 미성숙 / 중복 미검증','<input name="'+prefix+'proxy" type="checkbox" '+(o.proxy?'checked':'')+'>')+'</div>';}).join('')+'<button type="button" class="button" data-plan-remove="'+i+'">제품 제거</button></details>').join('')+
       '<div class="aux"><button type="button" class="button" data-plan-add>제품 추가</button><button type="submit" class="button primary">계산하고 저장</button><a class="button" target="_blank" rel="noopener noreferrer" href="https://cruva.com/dashboard/automations">CRUVA 캠페인 열기</a></div></form><div data-plan-result aria-live="polite"></div><details><summary>CRUVA 자료 가져오기 / 백업</summary><p class="muted">현재 브랜드 계획만 가져옵니다. 기존 대시보드 매출과 업무는 변경하지 않습니다.</p><form data-plan-import><label>계획 JSON<textarea rows="5" required></textarea></label><button class="button">검토 후 현재 계획으로 저장</button></form><button type="button" class="button" data-plan-copy>현재 계획 JSON 표시</button><textarea data-plan-export hidden readonly rows="5"></textarea></details>';
       calc();
     }
@@ -58,13 +70,13 @@ const OpsOutreach=(()=>{
       const el=root.querySelector('[data-plan-result]');
       if(!p.rows.length){el.textContent='먼저 제품을 추가하거나 CRUVA 자료를 가져오세요.';return;}
       try{const r=plan(p);const all=r.out.filter(x=>x.v>0);const totals=tiers.map((t,i)=>{const xs=all.filter(x=>x.tier===t), ok=xs.length&&xs.every(x=>x.invites!=null)&&xs.reduce((a,x)=>a+x.v,0)===r.need[i];return '<li>'+t+' 주간 '+fmt(r.need[i])+'편 · '+(ok?'초대 '+fmt(xs.reduce((a,x)=>a+x.invites,0))+'건 / 일 '+fmt(xs.reduce((a,x)=>a+x.daily,0))+'건':'초대량 산정에 필요한 비중 또는 전환 자료 부족')+'</li>';}).join('');
-      el.innerHTML='<h3>주간 신규 영상과 초대 계획</h3><ul>'+totals+'</ul><p class="muted">예상값은 과거 영상 ÷ 실제 발송으로 계산합니다. 발송 가능량과 주간 목표는 별개이며, 잔여 인원은 제품 간 중복 제거 전에는 합산하지 마세요. 발송 시작일은 설정한 발송일을 연속으로 잡은 역산이며, 주말·휴무에 발송을 쉬면 더 앞당기세요. 평균일은 게시 보장이 아닙니다.</p><div style="overflow-x:auto"><table><thead><tr><th>제품 / 티어</th><th>주 영상</th><th>과거 영상/초대</th><th>필요 초대/주</th><th>필요 초대/일</th><th>인원 내 초대/일</th><th>가능 영상/주</th><th>예상 샘플 신청</th><th>발송 시작 권장일</th></tr></thead><tbody>'+
-      all.map(x=>'<tr><th>'+esc(x.name)+'<small class="celldate">'+esc(x.tier)+(x.proxy?' · 참고 표본':'')+'<br>'+esc(x.source)+'</small></th><td>'+fmt(x.v)+'</td><td>'+(x.rate==null?'—':pct(x.rate,1))+'</td><td>'+fmt(x.invites)+'</td><td>'+fmt(x.daily)+'</td><td>'+fmt(x.safeDaily)+'</td><td>'+fmt(x.expected)+(x.expected!=null&&x.expected<x.v?' · 부족':'')+'</td><td>'+fmt(x.sample)+'</td><td>'+esc(x.first||(!x.known?'실측 평균 필요':'게시일 필요'))+'</td></tr>').join('')+'</tbody></table></div><p class="muted">새 발송 전에는 CRUVA 상단의 주간 제한과 동시 활성 초대 슬롯을 확인하세요. 0건은 실제 0, —는 산정 불가입니다.</p>';
+      el.innerHTML='<h3>주간 신규 영상과 초대 계획</h3><ul>'+totals+'</ul><p class="muted">예상값은 과거 영상 ÷ 실제 발송으로 계산합니다. 발송 가능량과 주간 목표는 별개이며, 잔여 인원은 제품 간 중복 제거 전에는 합산하지 마세요. 발송 시작일은 설정한 발송일을 연속으로 잡은 역산이며, 주말·휴무에 발송을 쉬면 더 앞당기세요. 평균일은 게시 보장이 아닙니다.</p><div style="overflow-x:auto"><table><thead><tr><th>제품 / 티어</th><th>주 영상</th><th>과거 영상/초대</th><th>필요 초대/주</th><th>필요 초대/일</th><th>테스트 초대/일</th><th>테스트 초대/주</th><th>테스트 예상 영상</th><th>인원 내 초대/일</th><th>가능 영상/주</th><th>예상 샘플 신청</th><th>발송 시작 권장일</th></tr></thead><tbody>'+
+      all.map(x=>'<tr><th>'+esc(x.name)+'<small class="celldate">'+esc(x.tier)+(x.proxy?' · 참고 표본':'')+'<br>'+esc(x.source)+'</small></th><td>'+fmt(x.v)+'</td><td>'+(x.rate==null?'—':pct(x.rate,1))+'</td><td>'+fmt(x.invites)+'</td><td>'+fmt(x.daily)+'</td><td>'+fmt(x.pilot)+'</td><td>'+fmt(x.pilotWeek)+'</td><td>'+fmt(x.pilotVideos)+'</td><td>'+fmt(x.safeDaily)+'</td><td>'+fmt(x.expected)+(x.expected!=null&&x.expected<x.v?' · 부족':'')+'</td><td>'+fmt(x.sample)+'</td><td>'+esc(x.first||(!x.known?'실측 평균 필요':'게시일 필요'))+(x.known?'<small class="celldate">발송 '+num(x.pre).toFixed(1)+'일 · 게시 '+num(x.post).toFixed(1)+'일'+(x.n?' · '+x.n+'건 실측':' · 입력 가정')+'</small>':'')+'</td></tr>').join('')+'</tbody></table></div><p class="muted">테스트는 권장 입력값이며, 계정 초대 슬롯과 중복 제거 후에만 실행하세요. 테스트 예상 영상은 누적 전환율로 계산한 최종 기대치로 해당 주 게시 수가 아닙니다. 새 발송 전에는 CRUVA 상단의 주간 제한과 동시 활성 초대 슬롯을 확인하세요. 0건은 실제 0, —는 산정 불가입니다.</p>';
       }catch(e){el.textContent=e.message;}
     }
     function collect(){
       const f=new FormData(root.querySelector('[data-plan]'));
-      p={...Object.fromEntries(fields.map(k=>[k,f.get(k)])),rows:p.rows.map((r,i)=>({...Object.fromEntries(['name','wHigh','wLow'].map(k=>[k,f.get(i+k)])),...Object.fromEntries(['high','low'].map(t=>[t,Object.fromEntries(cohorts.map(k=>[k,k==='proxy'?f.has(i+t+k):f.get(i+t+k)]))]))}))};
+      p={note:p.note||'',...Object.fromEntries(fields.map(k=>[k,f.get(k)])),rows:p.rows.map((r,i)=>({...Object.fromEntries(['name','wHigh','wLow'].map(k=>[k,f.get(i+k)])),...Object.fromEntries(['high','low'].map(t=>[t,Object.fromEntries(cohorts.map(k=>[k,k==='proxy'?f.has(i+t+k):f.get(i+t+k)]))]))}))};
     }
     const save=()=>localStorage.setItem(key(id),JSON.stringify(p));
     root.onsubmit=e=>{e.preventDefault();try{
