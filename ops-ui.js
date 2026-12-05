@@ -138,7 +138,7 @@ const OpsOutreach=(()=>{
     const context=['gmv','videos','shipped','sentInvites','invited','impressions','clicks','affCtr','ctor'].map(k=>{const r=M.find(rows,k,x=>x.start===t.start&&x.end===t.end);return r?M.fields[k][0]+' '+display(r,k)+' ('+date(r)+' · '+r.source+')':'';}).filter(Boolean).join(' / ')||'업무의 시작 근거 참조';
     const ask=W.prompt(t,active().name,productName(t.product),flow.run,context),r=flow.result;
     const outcome=r?'<section class="next"><h3>결과와 다음 업무</h3><b>'+esc(W.outcome(r))+'</b><p>'+esc(r.summary)+'</p>'+resultHtml(r)+measuredChanges(t,r)+'<p>실행 보드에 후속 업무를 등록했습니다.</p></section>':'';
-    dialog(t.title,'<p>'+esc(productName(t.product))+' · '+esc(date(t))+'</p>'+outcome+'<h3>1. 업무 프롬프트</h3><p>아래 내용을 복사해 GPT에 전달하세요. 결과의 실행 ID로 이 업무에 연결합니다.</p><textarea id="taskprompt" rows="7" readonly></textarea><div class="aux">'+btn('프롬프트 복사','copy-prompt')+'<a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener">GPT 열기</a></div>'+(r?'':'<h3>2. GPT 결과 전달</h3><p>GPT 답변 마지막의 JSON을 아래에 붙여넣고 검토하세요.</p><textarea id="taskresult" rows="6" placeholder="GPT 결과 JSON"></textarea><div class="aux">'+btn('결과 검토','review-result',id)+'</div><div id="result-preview" aria-live="polite"></div>'));$('#taskprompt').value=ask;
+    dialog(t.title,'<p>'+esc(productName(t.product))+' · '+esc(date(t))+'</p>'+outcome+'<h3>1. 업무 프롬프트</h3><p>아래 내용을 복사해 GPT에 전달하세요. 결과의 실행 ID로 이 업무에 연결합니다.</p><textarea id="taskprompt" rows="7" readonly></textarea><div class="aux">'+btn('프롬프트 복사','copy-prompt')+'<a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener">GPT 열기</a></div>'+(r?'':'<h3>2. GPT 결과 전달</h3><p>GPT 답변 마지막의 JSON을 아래에 붙여넣고 검토하세요.</p><textarea id="taskresult" rows="6" placeholder="GPT 결과 JSON"></textarea><div class="aux">'+btn('결과 검토','review-result',id)+'</div><div id="result-preview" aria-live="polite"></div>'));$('#taskprompt').value=ask;const link=$('#dialog a[href="https://chatgpt.com/"]');if(link){gptLink(link,ask);link.textContent='프롬프트로 GPT 열기';link.title='업무 내용과 지표가 ChatGPT에 전달됩니다';}
   }
   function measuredChanges(t,result){
     const rows=data().rows.filter(x=>x.product===t.product);
@@ -423,5 +423,24 @@ const OpsOutreach=(()=>{
   window.setInterval(updateFreshness,60000);
   window.addEventListener('storage',e=>{if(e.key!==storageKey||!e.newValue)return;try{const fresh=JSON.parse(e.newValue);if(!fresh.books||!fresh.states)return;local=fresh;raw=e.newValue;if(!$('#dialog').open)render();}catch{toast('새 운영 자료를 읽지 못했습니다.');}});
   $('#dialog').addEventListener('close',()=>{if(!$('#dialog').open)render();});
+  // Generate a request from the current selection without putting sales figures in the URL.
+  function gptLink(link,value){
+    link.href='https://chatgpt.com/?q='+encodeURIComponent(value);
+    link.target='_blank';link.rel='noopener noreferrer';
+  }
+  const launch=document.createElement('button');
+  launch.className='button';launch.textContent='GPT로 업데이트';
+  $('#refresh').after(launch);
+  launch.onclick=()=>{
+    const page=document.querySelector('main h1')?.textContent||'운영 요약';
+    const request=[location.origin+location.pathname+location.hash+' 의 '+active().name+' 대시보드를 최신 데이터로 업데이트해줘. 현재 화면은 '+page+'야.',
+      '연결된 브라우저에서 같은 브랜드의 Seller Center와 Affiliate Center를 확인해. 미국 서부시간 마지막 마감일까지 숍·제품·채널 GMV, 주문, 영상, T3+, 샘플과 광고를 가능한 범위에서 조회해.',
+      '상품 ID와 기간, 출처를 대조하고 기존 기록과 목표를 보존해. 미확인 값은 비워 둬. 홈페이지 자료 관리로 반영하고 실행 보드의 해당 요청과 후속 업무를 갱신해. 재조회해서 변경 수치와 미확인 항목을 알려줘. 판매 설정 변경이나 메시지 발송은 하지 마.'].join('\n');
+    dialog('GPT로 업데이트','<label>업데이트 요청<textarea id="gptdraft" rows="9"></textarea></label><p>새 탭에서는 요청이 바로 전송될 수 있습니다. 현재 브라우저의 GPT 사이드 패널을 쓰려면 복사 후 붙여넣으세요.</p><div class="aux"><a class="button primary" id="gptgo">ChatGPT에서 열기</a><button class="button" id="gptcopy">프롬프트 복사</button></div><p role="status" id="gptnote"></p>');
+    const box=$('#gptdraft'),link=$('#gptgo');
+    box.value=request;
+    box.oninput=()=>gptLink(link,box.value);box.oninput();
+    $('#gptcopy').onclick=async()=>{try{await navigator.clipboard.writeText(box.value);$('#gptnote').textContent='복사했습니다. GPT 입력창에 붙여넣으세요.';}catch{box.select();$('#gptnote').textContent='선택된 내용을 직접 복사하세요.';}};
+  };
   window.addEventListener('hashchange',render);render();
 })();
