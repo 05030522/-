@@ -213,11 +213,13 @@ const OpsOutreach=(()=>{
   }
   function currentGoals(id){
     const seen=new Set();
-    return goalsFor(id).filter(g=>{
+    const latest=goalsFor(id).filter(g=>{
       const key=[g.metric,M.isWeek(g)?'week':M.fullMonth(g)?'month':M.days(g.start,g.end),g.cc||'USD'].join('|');
       if(seen.has(key))return false;
       seen.add(key);return true;
     });
+    // Retire this weekly target without resurfacing an older week or deleting history.
+    return latest.filter(g=>!(brandId==="bblab" && id==="@shop" && g.metric==="contacted" && g.start==="2026-11-22" && g.end==="2026-11-28" && g.target===40000));
   }
   function goalsFor(id){
     const goals=data().goals.filter(g=>g.product===id);
