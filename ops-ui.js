@@ -202,19 +202,15 @@ const OpsOutreach=(()=>{
   function heading(name,sub,side=''){return '<div class="pagehead"><div><h1>'+name+'</h1><p>'+esc(sub)+'</p></div>'+side+'</div>';}
   function card(label,r,k,detail=''){if(!r)return '';return '<article class="kpi"><span>'+label+'</span><strong>'+display(r,k)+'</strong><small>'+esc(small(r))+(r?.provisional?' · 잠정':'')+'</small>'+detail+'</article>';}
   function goalItem(g,rows){
-    const r=M.actual(rows,g),value=M.val(r,g.metric);
-    const target=M.fmt(g.metric,g.target,g.cc),label=g.metric==='gmv'&&r&&g.product==='@shop'?esc(M.gmvScope(r))+' GMV':esc(productName(g.product))+' · '+M.fields[g.metric][0]+(g.metric==='contacted'&&M.isWeek(g)?' (주간)':'');
+    const r=M.actual(rows,g)??(g.weeklyContact?M.find(rows,g.metric,x=>x.product===g.product&&x.start>g.start&&x.end<=g.end):null),value=M.val(r,g.metric);
+    const partial=!!(g.weeklyContact&&r&&r.start>g.start);
+    const target=M.fmt(g.metric,g.target,g.cc),label=g.metric==='gmv'&&r&&g.product==='@shop'?esc(M.gmvScope(r))+' GMV':esc(productName(g.product))+' · '+M.fields[g.metric][0]+(g.metric==='contacted'&&(g.weeklyContact||M.isWeek(g))?' (주간)':'');
     const dates='<small>목표 기간 '+esc(date(g))+'</small>';
-    if(value===null&&g.weeklyContact){
-      const partial=M.find(rows,g.metric,x=>x.product===g.product&&x.start>g.start&&x.end<=g.end);
-      const note=partial?'<small>일부 기간 '+esc(date(partial))+' · '+display(partial,g.metric)+' (주간 달성률 제외)</small>':'';
-      return '<div class="goal"><div class="line"><b>'+label+'</b>'+badge('주간 집계 대기')+'</div><strong>주간 목표 '+target+'</strong>'+dates+note+'</div>';
-    }
     if(value===null)return '<div class="goal"><div class="line"><b>'+label+'</b>'+badge('실적 확인 전')+'</div><strong>목표 '+target+'</strong>'+dates+'</div>';
     const ratio=100*value/g.target;
     const gap=value===g.target?'목표 도달':M.fmt(g.metric,Math.abs(value-g.target),g.cc)+(value>g.target?' 초과':' 남음');
     const share=g.metric==='t3'&&r.m.videos>0?' · 전체 게시 영상 '+display(r,'videos')+' 중 '+(100*value/r.m.videos).toFixed(2)+'%':'';
-    return '<div class="goal"><div class="line"><b>'+label+'</b>'+badge(ratio>=100?'달성':r.end===g.end?'미달':'집계 중',ratio>=100?'green':'')+'</div><div class="line"><span>'+display(r,g.metric)+' / '+target+'</span><strong>'+ratio.toFixed(1)+'%</strong></div><progress max="100" value="'+Math.min(100,ratio)+'"></progress><small>'+esc(gap)+' · '+esc(r.end)+'까지 확인'+esc(share)+'</small> '+dates+'</div>';
+    return '<div class="goal"><div class="line"><b>'+label+'</b>'+badge(ratio>=100?'달성':partial?'일부 기간 기준':r.end===g.end?'미달':'집계 중',ratio>=100?'green':'')+'</div><div class="line"><span>'+display(r,g.metric)+' / '+target+'</span><strong>'+ratio.toFixed(1)+'%</strong></div><progress max="100" value="'+Math.min(100,ratio)+'"></progress><small>'+esc(gap)+' · '+(partial?esc(date(r))+'만 확인':esc(r.end)+'까지 확인')+esc(share)+'</small> '+dates+'</div>';
   }
   function currentGoals(id){
     const seen=new Set();
@@ -228,11 +224,13 @@ const OpsOutreach=(()=>{
   }
   function goalsFor(id){
     const goals=data().goals.filter(g=>g.product===id).map(g=>{
-      // The imported December contact target is weekly. Match unique people only
-      // from the same Sunday, never sum overlapping outreach reports.
+      // Count unique contacts in month-aligned periods. Never sum overlapping reports.
       if(brandId!=='bblab'||id!=='@shop'||g.metric!=='contacted'||g.target!==31600||g.start!=='2026-12-01'||g.end!=='2026-12-31')return g;
-      const today=M.pacificDate(),start=M.shift(today,-new Date(today+'T00:00:00Z').getUTCDay());
-      return {...g,start,end:M.shift(start,6),weeklyContact:true};
+      const today=M.pacificDate(),day=Number(today.slice(-2));
+      const start=M.shift(today,-((day-1)%7));
+      let end=M.shift(start,6);
+      while(end.slice(0,7)!==start.slice(0,7))end=M.shift(end,-1);
+      return {...g,start,end,weeklyContact:true};
     });
     return goals.sort((a,b)=>b.end.localeCompare(a.end)||b.start.localeCompare(a.start));
   }
