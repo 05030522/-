@@ -114,20 +114,24 @@ const OpsOutreach=(()=>{
   }
   function checkLabel(){
     const time=Date.parse(local.queueCheckedAt);
-    if(!Number.isFinite(time))return '자동 확인 기록 없음';
-    const recent=Date.now()-time<=90*60*1000;
-    return (recent?'자동 확인 ':'자동 확인 지연 · ')+W.when(local.queueCheckedAt)+' KST';
+    if(!Number.isFinite(time))return '수집 확인 기록 없음';
+    return '마지막 요청함 확인 · '+W.when(local.queueCheckedAt)+' KST';
+  }
+  function jobLabel(job){
+    const started=Date.parse(job?.startedAt||job?.at);
+    if(W.waiting(job)&&Number.isFinite(started)&&Date.now()-started>90*60*1000)return '확인 필요 (미반영)';
+    return job?.status||'요청 없음';
   }
   function updateInfo(d){
     const job=local.requests?.[brandId];
     const last=d.rows.filter(r=>r.product!=='@shop'&&M.val(r,'gmv')!==null).sort(M.recent)[0];
-    const parts=[checkLabel(),job?'최근 요청 '+job.status:'요청 없음'];
+    const parts=[checkLabel(),job?'최근 요청 '+jobLabel(job):'요청 없음'];
     if(last)parts.push('제품 GMV '+last.end+'까지');
     $('#sync-info').textContent=parts.join('  ·  ');
   }
   function requestPanel(){
     const jobs=Object.entries(local.requests||{}).filter(([id])=>brands.some(b=>b.id===id));
-    return '<section class="panel"><div class="sectionhead"><h2>GPT 업데이트 요청함</h2></div><p class="muted">매시간 확인하도록 예약된 요청함입니다. 마지막 확인 시각은 이 브라우저에서 요청함을 확인한 기록입니다.</p><div class="queuecheck"><span>'+esc(checkLabel())+'</span>'+'<details><summary>자동 수집 점검</summary>'+btn('요청함 확인 기록','queue-check')+'</details>'+'</div>'+(!jobs.length?'<p>대기 중인 요청이 없습니다.</p>':jobs.map(([bid,j])=>'<article class="job"><b>'+esc(brands.find(b=>b.id===bid).name)+' · '+esc(j.status)+'</b><small>요청 ID '+esc(j.id)+' · 접수 '+esc(W.when(j.at))+' KST</small>'+(j.checkedAt?'<small>확인 '+esc(W.when(j.checkedAt))+' KST</small>':'')+(j.message?'<p>'+esc(j.message)+'</p>':'')+(W.waiting(j)&&j.lastResult?'<small>직전 요청 '+esc(j.lastResult.status)+' · '+esc(W.when(j.lastResult.at))+' KST</small>':'')+(W.waiting(j)?(j.status==='대기'?btn('수집 시작','job-start',bid):'')+btn('확인 필요','job-block',bid):'')+'</article>').join(''))+'</section>';
+    return '<section class="panel"><div class="sectionhead"><h2>GPT 업데이트 요청함</h2></div><p class="muted">이 요청함은 현재 브라우저에만 저장됩니다. 연결된 수집 작업이 실행되지 않으면 자동 반영되지 않습니다. 대기 중인 요청은 GPT로 이어가거나 원본 파일로 반영할 수 있습니다.</p><div class="queuecheck"><span>'+esc(checkLabel())+'</span>'+'<details><summary>자동 수집 점검</summary>'+btn('요청함 확인 기록','queue-check')+'</details>'+'</div>'+(!jobs.length?'<p>대기 중인 요청이 없습니다.</p>':jobs.map(([bid,j])=>'<article class="job"><b>'+esc(brands.find(b=>b.id===bid).name)+' · '+esc(jobLabel(j))+'</b><small>요청 ID '+esc(j.id)+' · 접수 '+esc(W.when(j.at))+' KST</small>'+(j.checkedAt?'<small>확인 '+esc(W.when(j.checkedAt))+' KST</small>':'')+(j.message?'<p>'+esc(j.message)+'</p>':'')+(W.waiting(j)&&j.lastResult?'<small>직전 요청 '+esc(j.lastResult.status)+' · '+esc(W.when(j.lastResult.at))+' KST</small>':'')+(W.waiting(j)?(j.status==='대기'?btn('수집 시작','job-start',bid):'')+btn('GPT로 이어서 업데이트','job-continue',bid)+btn('확인 필요','job-block',bid):'')+'</article>').join(''))+'</section>';
   }
   function getTask(id){const t=opportunities(data()).find(t=>taskId(t)===id);if(!t)throw Error('업무를 다시 선택해 주세요.');return t;}
   function openFlow(id){
@@ -157,8 +161,17 @@ const OpsOutreach=(()=>{
   function handleFlow(cmd,id){
     if(cmd==='sync-info'){go('actions');requestAnimationFrame(()=>document.querySelector('.queuecheck')?.scrollIntoView({block:'center'}));}
     if(cmd==='queue-check'){persist(n=>{n.queueCheckedAt=new Date().toISOString();});render();toast('이 브라우저의 요청함 확인 시각을 기록했습니다.');}
-    if(cmd==='refresh'){if(W.waiting(local.requests?.[brandId])){go('actions');return;}persist(n=>{n.requests||={};if(W.waiting(n.requests[brandId]))return;const previous=n.requests[brandId];n.requests[brandId]=W.begin(previous);if(previous?.checkedAt)n.requests[brandId].lastResult={status:previous.status,at:previous.checkedAt,message:previous.message};});render();toast('GPT 업데이트를 요청했습니다. 실행 보드에서 진행 상태를 확인하세요.');}
-    if(cmd==='job-start'){persist(n=>{const j=n.requests[id];if(j.status==='대기')j.status='수집 중';});render();}
+    if(cmd==='refresh'||cmd==='job-continue'){
+      if(cmd==='job-continue'&&id!==brandId){brandId=id;trendProduct='@shop';campaignId='';selected='week';query='';selectedTaskProduct='';}
+      if(!W.waiting(local.requests?.[brandId]))persist(n=>{
+        n.requests||={};if(W.waiting(n.requests[brandId]))return;
+        const previous=n.requests[brandId],job=W.begin(previous);
+        if(previous?.checkedAt)job.lastResult={status:previous.status,at:previous.checkedAt,message:previous.message};
+        n.requests[brandId]=job;
+      });
+      render();refreshDialog(local.requests[brandId]);
+    }
+    if(cmd==='job-start'){persist(n=>{const j=n.requests[id];if(j.status==='대기'){j.status='수집 중';j.startedAt=new Date().toISOString();}});render();}
     if(cmd==='job-block'){dialog('확인 필요한 사유','<form id="blockform"><label>사유<input name="reason" required maxlength="500"></label><button class="button">저장</button></form>');$('#blockform').onsubmit=e=>{e.preventDefault();try{const reason=new FormData(e.target).get('reason');persist(n=>{const j=n.requests[id];if(!W.waiting(j))throw Error('종료된 요청입니다.');Object.assign(j,{status:'확인 필요',message:reason,checkedAt:new Date().toISOString()});});$('#dialog').close();render();}catch(err){toast(err.message);}};}
     if(cmd==='calendar'){go('actions');requestAnimationFrame(()=>$('#campaigns')?.scrollIntoView());}
     if(cmd==='trend'){trendMetric=id;render();}
@@ -383,7 +396,7 @@ const OpsOutreach=(()=>{
   function render(){
     const page=location.hash.slice(1)||'overview';if(!['overview','products','actions','main'].includes(page)){location.replace('records.html'+location.hash);return;}
     brands=BG.visibleBrands(allBrands,db,local);if(!brands.some(b=>b.id===brandId))brandId=brands[0].id;
-    const job=local.requests?.[brandId];$('#refresh').textContent=W.waiting(job)?'업데이트 '+job.status:'데이터 업데이트';$('#refresh').title='현재 브랜드의 수집 요청과 상태 보기';
+    const job=local.requests?.[brandId];$('#refresh').textContent=W.waiting(job)?(jobLabel(job).includes('미반영')?'업데이트 확인 필요':'업데이트 이어가기'):'데이터 업데이트';$('#refresh').title='수집 요청 및 원본 반영 열기';
     $('#brand').innerHTML=brands.map(b=>'<option value="'+esc(b.id)+'" '+(b.id===brandId?'selected':'')+'>'+esc(b.name)+'</option>').join('');
     document.querySelectorAll('nav a').forEach(el=>{const yes=el.hash==='#'+(page==='main'?'overview':page);el.toggleAttribute('data-active',yes);if(yes)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
     const d=data();updateInfo(d);$('#main').innerHTML=(broken||legacyError?'<p class="notice">일부 저장 기록을 읽지 못했습니다. 자료 관리에서 백업 상태를 확인하세요.</p>':'')+(!d.rows.length?'<div class="notice">이 브라우저에 '+esc(active().name)+' 운영 기록이 없습니다. '+btn('자료 가져오기','data')+'</div>':'')+(page==='products'?products(d):page==='actions'?board(d):overview(d));
@@ -451,7 +464,7 @@ const OpsOutreach=(()=>{
   });
   document.addEventListener('input',e=>{if(e.target.id==='campaign-search'){const q=e.target.value.trim().toLowerCase();for(const tr of document.querySelectorAll('#campaigns tbody tr'))tr.hidden=!tr.cells[0].textContent.toLowerCase().includes(q);for(const d of document.querySelectorAll('#campaigns details'))d.open=!!q;}if(e.target.id==='search'){query=e.target.value;filterRows();}});
   document.addEventListener('change',e=>{const v=e.target.value;switch(e.target.id){case 'campaign-choice':campaignId=v;break;case 'trend-product':trendProduct=v;break;case 'trend-length':trendLength=Number(v);break;case 'brand':brandId=v;trendProduct='@shop';campaignId='';selected='week';query='';selectedTaskProduct='';break;case 'period':selected=v;break;case 'taskfilter':filter=v;break;case 'taskprod':selectedTaskProduct=v;break;default:return;}render();});
-  function updateFreshness(){if(!document.hidden&&!$('#dialog').open)updateInfo(data());}
+  function updateFreshness(){if(!document.hidden&&!$('#dialog').open){updateInfo(data());const job=local.requests?.[brandId];if(W.waiting(job)&&jobLabel(job).includes('미반영'))$('#refresh').textContent='업데이트 확인 필요';}}
   window.addEventListener('focus',updateFreshness);
   window.setInterval(updateFreshness,60000);
   window.addEventListener('storage',e=>{if(e.key!==storageKey||!e.newValue)return;try{const fresh=JSON.parse(e.newValue);if(!fresh.books||!fresh.states)return;local=fresh;raw=e.newValue;if(!$('#dialog').open)render();}catch{toast('새 운영 자료를 읽지 못했습니다.');}});
@@ -461,19 +474,18 @@ const OpsOutreach=(()=>{
     link.href='https://chatgpt.com/?q='+encodeURIComponent(value);
     link.target='_blank';link.rel='noopener noreferrer';
   }
-  const launch=document.createElement('button');
-  launch.className='button';launch.textContent='GPT로 업데이트';
-  $('#refresh').after(launch);
-  launch.onclick=()=>{
+  function refreshDialog(job){
     const page=document.querySelector('main h1')?.textContent||'운영 요약';
-    const request=[location.origin+location.pathname+location.hash+' 의 '+active().name+' 대시보드를 최신 데이터로 업데이트해줘. 현재 화면은 '+page+'야.',
-      '연결된 브라우저에서 같은 브랜드의 Seller Center와 Affiliate Center를 확인해. 미국 서부시간 마지막 마감일까지 숍·제품·채널 GMV, 주문, 영상, T3+, 샘플과 광고를 가능한 범위에서 조회해.',
-      '상품 ID와 기간, 출처를 대조하고 기존 기록과 목표를 보존해. 미확인 값은 비워 둬. 홈페이지 자료 관리로 반영하고 실행 보드의 해당 요청과 후속 업무를 갱신해. 재조회해서 변경 수치와 미확인 항목을 알려줘. 판매 설정 변경이나 메시지 발송은 하지 마.'].join('\n');
-    dialog('GPT로 업데이트','<label>업데이트 요청<textarea id="gptdraft" rows="9"></textarea></label><p>새 탭에서는 요청이 바로 전송될 수 있습니다. 현재 브라우저의 GPT 사이드 패널을 쓰려면 복사 후 붙여넣으세요.</p><div class="aux"><a class="button primary" id="gptgo">ChatGPT에서 열기</a><button class="button" id="gptcopy">프롬프트 복사</button></div><p role="status" id="gptnote"></p>');
+    const request=[
+      location.origin+location.pathname+location.hash+' 의 '+active().name+' 대시보드를 최신 데이터로 업데이트해줘. 현재 화면: '+page+'.',
+      '이 브라우저 요청 ID: '+job.id+' / 접수: '+job.at+'. 대기 중인 같은 요청을 이어서 처리해. 다른 브랜드나 요청으로 저장하지 마.',
+      '연결된 브라우저에서 같은 브랜드의 TikTok Shop Seller Center·Affiliate Center를 읽기 전용으로 확인해. 미국 서부시간 마지막 마감일까지의 숍·제품·채널 GMV, 주문, 영상, T3+, 샘플·광고를 확인할 수 있는 범위에서 검증해. 미확인·미마감 값은 넣지 마.',
+      '기존 기록·목표를 유지하고 자료 관리에서 shop-ops/1 JSON을 검토·반영해. refresh에는 requestId, outcome(complete 또는 partial), checkedAt(ISO 시각), message(확인 기간·누락 지표)를 넣어. 수치 원본을 확인하지 못했다면 성공으로 처리하지 말고 사유를 알려줘. 판매 설정 변경이나 메시지 발송은 하지 마.'
+    ].join('\n');
+    dialog('데이터 업데이트','<p><b>'+esc(active().name)+'</b> · '+esc(jobLabel(job))+'</p><p>이 요청은 이 브라우저에 저장됐어요. 버튼을 누른 것만으로 수집을 시작하지는 않아요. GPT로 전달하거나 이미 받은 원본을 직접 반영할 수 있어요.</p><label>업데이트 요청<textarea id="gptdraft" rows="7" readonly></textarea></label><div class="aux"><a class="button primary" id="gptgo">ChatGPT에서 수집 요청</a><button class="button" id="gptcopy">요청 복사</button>'+btn('원본 파일·JSON 반영','data')+btn('요청함 보기','sync-info')+'</div><p role="status" id="gptnote"></p>');
     const box=$('#gptdraft'),link=$('#gptgo');
-    box.value=request;
-    box.oninput=()=>gptLink(link,box.value);box.oninput();
-    $('#gptcopy').onclick=async()=>{try{await navigator.clipboard.writeText(box.value);$('#gptnote').textContent='복사했습니다. GPT 입력창에 붙여넣으세요.';}catch{box.select();$('#gptnote').textContent='선택된 내용을 직접 복사하세요.';}};
-  };
+    box.value=request;gptLink(link,request);
+    $('#gptcopy').onclick=async()=>{try{await navigator.clipboard.writeText(box.value);$('#gptnote').textContent='복사했습니다. 현재 GPT 채팅에 붙여넣을 수 있어요.';}catch{box.select();$('#gptnote').textContent='선택된 내용을 직접 복사하세요.';}};
+  }
   window.addEventListener('hashchange',render);render();
 })();
